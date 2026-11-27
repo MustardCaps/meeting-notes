@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend (Node ${{ matrix.node }})
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22.22.2 is the documented minimum (README.md, Prerequisites).
+        node: ["22.22.2", "24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx eslint src
+      - run: npx prettier --check "src/**/*.{ts,tsx,css}"
+      - run: npx vitest run
+      - run: npx vite build
+
+  rust:
+    name: Rust
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      # tauri::generate_context! needs the built frontend in ../dist to compile.
+      - run: npm ci
+      - run: npx vite build
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: cargo fmt
+        working-directory: src-tauri
+        run: cargo fmt --check
+      - name: cargo clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+      - name: cargo test
+        working-directory: src-tauri
+        run: cargo test
+
+  bundle:
+    name: Tauri bundle (clean checkout)
+    needs: [frontend, rust]
+    runs-on: macos-15
+    steps:
+      # No Rust cache here on purpose: this proves a fresh clone builds.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - name: Build the app bundle (unsigned)
+        run: npm run tauri build -- --bundles app
+      - name: Check the bundle
+        run: |
+          set -euo pipefail
+          app=src-tauri/target/release/bundle/macos/meeting-notes.app
+          test -x "$app/Contents/MacOS/meeting-notes"
+          for helper in system-audio-capture reminders-helper; do
+            file "$app/Contents/Resources/$helper" | grep -q "Mach-O"
+          done
+          /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$app/Contents/Info.plist"
+      # Tar first: artifact zips drop the executable bits inside the .app.
+      - run: tar -czf meeting-notes-app.tar.gz -C src-tauri/target/release/bundle/macos meeting-notes.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meeting-notes-app-unsigned
+          path: meeting-notes-app.tar.gz
+          retention-days: 7

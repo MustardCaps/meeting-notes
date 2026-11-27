@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Meeting Notes records your microphone while a meeting is in progress. Audio stays on this Mac.</string>
+  <key>NSRemindersFullAccessUsageDescription</key>
+  <string>Meeting Notes adds a reminder only when you send a task to Reminders and click Continue.</string>
+  <key>NSRemindersUsageDescription</key>
+  <string>Meeting Notes adds a reminder only when you send a task to Reminders and click Continue.</string>
+</dict>
+</plist>

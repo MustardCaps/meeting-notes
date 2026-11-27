@@ -190,6 +190,8 @@ tool is for.
 
 ## Prerequisites
 
+The app runs on macOS 13 (Ventura) or newer (`bundle.macOS.minimumSystemVersion`).
+
 Use Node 22.22.2 or later in the 22 line, or Node 24.15.0 or later in the 24 line.
 `scripts/setup.sh` installs Node 22 through nvm and checks the minimum version. Earlier
 Node 22 releases can fail to load some frontend tests.

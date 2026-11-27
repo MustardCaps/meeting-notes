@@ -147,8 +147,11 @@ approves git init, the first commit, and the push.
 - Verified locally: all eight checks on Node 24.15.0 (64 frontend, 145 Rust tests); the five
   frontend checks on Node 22.22.2; an unsigned `tauri build --bundles app` from a copy of only
   the first-commit files, which passed the workflow's bundle check.
-- CI has not run yet (needs the GitHub repo). Watch the first run, especially the whisper.cpp
-  build and the bundle job.
+- First hosted CI run (2026-11-27): the bundle job failed compiling whisper.cpp
+  (`std::filesystem` unavailable on the default macOS 10.13 target with Xcode 16.4; local
+  Xcode 27.2 did not catch it). Fixed by `bundle.macOS.minimumSystemVersion: "13.0"` in
+  `tauri.conf.json`, which matches the Swift helpers. Verified locally that a fresh whisper.cpp
+  build then gets `-mmacosx-version-min=13.0`. Needs a CI rerun to confirm.
 - Manual smoke tests on the packaged app (CI cannot do these): first launch creates the data
   folder; microphone prompt and a short recording; system audio with Screen & System Audio
   Recording allowed; Whisper model download and transcription; Reminders permission and one

@@ -40,7 +40,7 @@ export function MeetingsPage() {
   const [bulkError, setBulkError] = useState<string | null>(null);
   const bulkDelete = async () => {
     const ids = sel.selected;
-    if (!confirmBulk(ids.length, "meeting", "Delete")) return;
+    if (!(await confirmBulk(ids.length, "meeting", "Delete"))) return;
     setBulkError(null);
     const { done: removed, error: failed } = await runEach(ids, (id) => api.deleteMeeting(id));
     sel.clear();

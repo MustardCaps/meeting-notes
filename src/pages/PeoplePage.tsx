@@ -96,7 +96,7 @@ export function PeoplePage() {
   const sel = useSelection(people.map((p) => p.id));
   const bulkDelete = async () => {
     const ids = sel.selected;
-    if (!confirmBulk(ids.length, "person", "Delete")) return;
+    if (!(await confirmBulk(ids.length, "person", "Delete"))) return;
     setError(null);
     const { done: removed, error: failed } = await runEach(ids, (id) => api.deletePerson(id));
     sel.clear();

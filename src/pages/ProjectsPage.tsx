@@ -11,6 +11,7 @@ import { ProjectSummary } from "../components/ProjectSummary";
 import { SparkleIcon } from "../components/SendTasks";
 import { formatDateTime } from "../lib/format";
 import type { Project } from "../types/projects";
+import { confirmAction } from "../services/dialogs";
 
 const inputClass = "min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm";
 
@@ -206,12 +207,11 @@ export function ProjectsPage() {
   };
 
   const remove = async () => {
-    if (
-      !window.confirm(
-        `Delete the project "${project.name}"? Its meetings and notes stay, with no project.`,
-      )
-    )
-      return;
+    const ok = await confirmAction(
+      `Delete the project "${project.name}"?`,
+      "Its meetings and notes stay, with no project.",
+    );
+    if (!ok) return;
     setError(null);
     try {
       await api.deleteProject(project.id);

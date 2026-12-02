@@ -10,6 +10,7 @@ import { normalizeTag } from "../lib/tags";
 import { formatDateTime } from "../lib/format";
 import type { TagCount, TaggedItem } from "../types/tags";
 import { DeleteIconButton } from "../components/DeleteIconButton";
+import { confirmAction } from "../services/dialogs";
 
 const groups: { kind: string; label: string; one: string }[] = [
   { kind: "meeting", label: "meetings", one: "meeting" },
@@ -87,12 +88,11 @@ export function TagPage() {
   const remove = async () => {
     const count = items?.length ?? 0;
     const what = count === 1 ? "item" : "items";
-    if (
-      !window.confirm(
-        `Delete the tag #${name}? It is removed from ${count} ${what}; the items stay.`,
-      )
-    )
-      return;
+    const ok = await confirmAction(
+      `Delete the tag #${name}?`,
+      `It is removed from ${count} ${what}. The items stay.`,
+    );
+    if (!ok) return;
     setError(null);
     try {
       await api.deleteTag(name);

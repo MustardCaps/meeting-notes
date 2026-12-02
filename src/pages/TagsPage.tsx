@@ -7,6 +7,7 @@ import { confirmBulk, runEach, useSelection } from "../lib/bulk";
 import { normalizeTag } from "../lib/tags";
 import type { TagCount } from "../types/tags";
 import { DeleteIconButton } from "../components/DeleteIconButton";
+import { confirmAction } from "../services/dialogs";
 
 /** Every tag in use. Rename a tag here, or delete it from every item that carries it. */
 export function TagsPage() {
@@ -29,7 +30,7 @@ export function TagsPage() {
   const sel = useSelection(tags.map((t) => t.name));
   const bulkDelete = async () => {
     const names = sel.selected;
-    if (!confirmBulk(names.length, "tag", "Delete")) return;
+    if (!(await confirmBulk(names.length, "tag", "Delete"))) return;
     setError(null);
     const { done: removed, error: failed } = await runEach(names, (name) => api.deleteTag(name));
     sel.clear();
@@ -168,13 +169,12 @@ export function TagsPage() {
                     }}
                   />
                   <DeleteIconButton
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Delete the tag #${t.name} from ${t.count} ${t.count === 1 ? "item" : "items"}? The items stay.`,
-                        )
-                      )
-                        void run(() => api.deleteTag(t.name));
+                    onClick={async () => {
+                      const ok = await confirmAction(
+                        `Delete the tag #${t.name}?`,
+                        `It is removed from ${t.count} ${t.count === 1 ? "item" : "items"}. The items stay.`,
+                      );
+                      if (ok) void run(() => api.deleteTag(t.name));
                     }}
                   />
                 </>

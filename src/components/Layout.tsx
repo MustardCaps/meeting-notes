@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Outlet } from "react-router";
+import { Outlet, useNavigate } from "react-router";
+import { canGoBack } from "../lib/history";
 import { useAppStore } from "../store/appStore";
 import { FindBar } from "./FindBar";
 import { TagPanel } from "./TagPanel";
 import { Sidebar } from "./Sidebar";
 
 export function Layout() {
+  const navigate = useNavigate();
   const refresh = useAppStore((s) => s.refresh);
   const loadError = useAppStore((s) => s.loadError);
   const [findOpen, setFindOpen] = useState(false);
@@ -23,6 +25,15 @@ export function Layout() {
         e.preventDefault();
         setFindOpen(true);
       }
+      // ⌘[ goes back and ⌘] goes forward, as in Safari and Finder.
+      if ((e.metaKey || e.ctrlKey) && e.key === "[") {
+        e.preventDefault();
+        if (canGoBack(window.history.state)) void navigate(-1);
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === "]") {
+        e.preventDefault();
+        void navigate(1);
+      }
       // ⌘T opens the tag panel.
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "t") {
         e.preventDefault();
@@ -31,7 +42,7 @@ export function Layout() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [navigate]);
 
   return (
     <div className="flex h-full flex-col">

@@ -33,6 +33,7 @@ See `README.md` for features (don't duplicate it here).
 | Dictation, sidebar project tree, copy transcript, bulk select | Built, untested |
 | Work environment (0020): None / Microsoft 365 / Google; Calendar + Email switches; Google Calendar import; Email context (Gmail search → pick ≤5 → summary → save as meeting note); one-tool Claude runs (`--setting-sources ""`, `--permission-mode dontAsk`, built-ins and Google connector write tools denied by name, `MCP_CONNECTION_NONBLOCKING=false`; never `--tools`, which hides claude.ai connectors) | Built; live tests passed 2026-11-26 (`cargo test -- --ignored reads_google_calendar_today searches_and_summarizes_gmail`), untested in app |
 | Calendar attendees as People (Microsoft 365 and Google, one shared path): import finds people by email then exact name (any case), creates only missing ones (email-only → email as name), links them as attendees; an event already in the app (same title and start moment) gets attendees added, never removed, no new meeting; message counts meetings, people, updated. Plan `2026-12-01-calendar-attendees.md` | Built; unit-tested; live Google read passed 2026-12-01 with no events that day; untested in app; Microsoft untested (no work Mac) |
+| Back arrow left of breadcrumbs (hidden when no previous screen; `src/lib/history.ts` reads react-router's `history.state.idx`), ⌘[ back / ⌘] forward in `Layout.tsx`; Tasks page Project filter (All / No project / each project; a task's project is its meeting's project) | Built, untested in app |
 | Person location (0014) and time zone (0015) | Built, untested |
 | Action items: Find, review, Create tasks (owner saved in task description as `Owner: name`) | Built, untested |
 | Transcript import (.vtt/.srt/.txt/.docx), transcript collapse toggles | Built, untested |
@@ -109,6 +110,7 @@ cargo fmt --check
 
 - `./scripts/build-local.sh` builds, signs, and installs to `~/Applications/meeting-notes.app`.
   The owner must quit the app first and wait for `Installed:`.
+  Its "app is open" check ignores `meeting-notes mcp` connector processes (fixed 2026-12-01).
 - Data: `~/Library/Application Support/com.meetingnotes.app/app.db` (bundle identifier; an older
   folder name is stale) (inspect with
   `python3` + `sqlite3` to see what the owner sees).

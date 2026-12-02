@@ -17,6 +17,10 @@ pub struct Meeting {
     pub updated_at: String,
     pub archived_at: Option<String>,
     pub project_id: Option<String>,
+    /// The saved AI summary, in Markdown. The user can edit it. Empty when not written.
+    pub summary: String,
+    /// The user's optional instructions for writing the summary.
+    pub ai_instructions: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -40,7 +44,7 @@ impl MeetingInput {
 
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Meeting>, AppError> {
     let rows = sqlx::query_as::<_, Meeting>(
-        "SELECT id, title, scheduled_start, started_at, ended_at, location, description, created_at, updated_at, archived_at, project_id \
+        "SELECT id, title, scheduled_start, started_at, ended_at, location, description, created_at, updated_at, archived_at, project_id, summary, ai_instructions \
          FROM meetings ORDER BY COALESCE(scheduled_start, created_at) DESC",
     )
     .fetch_all(pool)
@@ -50,7 +54,7 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Meeting>, AppError> {
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Meeting, AppError> {
     sqlx::query_as::<_, Meeting>(
-        "SELECT id, title, scheduled_start, started_at, ended_at, location, description, created_at, updated_at, archived_at, project_id \
+        "SELECT id, title, scheduled_start, started_at, ended_at, location, description, created_at, updated_at, archived_at, project_id, summary, ai_instructions \
          FROM meetings WHERE id = ?",
     )
     .bind(id)
@@ -115,6 +119,49 @@ pub async fn set_project(
     }
     let result = sqlx::query("UPDATE meetings SET project_id = ? WHERE id = ?")
         .bind(project_id)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    if result.rows_affected() == 0 {
+        return Err(AppError::NotFound(format!("meeting {id}")));
+    }
+    get(pool, id).await
+}
+
+/// Saves a meeting's summary. Does not change `updated_at`.
+pub async fn set_summary(pool: &SqlitePool, id: &str, summary: &str) -> Result<Meeting, AppError> {
+    set_text(
+        pool,
+        "UPDATE meetings SET summary = ? WHERE id = ?",
+        id,
+        summary,
+    )
+    .await
+}
+
+/// Saves a meeting's instructions for the AI. Does not change `updated_at`.
+pub async fn set_ai_instructions(
+    pool: &SqlitePool,
+    id: &str,
+    instructions: &str,
+) -> Result<Meeting, AppError> {
+    set_text(
+        pool,
+        "UPDATE meetings SET ai_instructions = ? WHERE id = ?",
+        id,
+        instructions,
+    )
+    .await
+}
+
+async fn set_text(
+    pool: &SqlitePool,
+    sql: &'static str,
+    id: &str,
+    text: &str,
+) -> Result<Meeting, AppError> {
+    let result = sqlx::query(sql)
+        .bind(text.trim())
         .bind(id)
         .execute(pool)
         .await?;
@@ -345,6 +392,52 @@ mod filing_tests {
 
         assert!(matches!(
             set_project(&pool, &m.id, Some("missing")).await,
+            Err(AppError::NotFound(_))
+        ));
+    }
+}
+
+#[cfg(test)]
+mod summary_tests {
+    use super::*;
+    use crate::db::test_pool;
+
+    #[tokio::test]
+    async fn summary_and_instructions_are_saved() {
+        let (_dir, pool) = test_pool().await;
+        let m = create(
+            &pool,
+            &MeetingInput {
+                title: "Budget review".into(),
+                scheduled_start: None,
+                location: None,
+                description: String::new(),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(m.summary, "");
+        assert_eq!(m.ai_instructions, "");
+
+        let m = set_summary(&pool, &m.id, "  ## Overview\nAgreed.  ")
+            .await
+            .unwrap();
+        assert_eq!(m.summary, "## Overview\nAgreed.");
+        let m = set_ai_instructions(&pool, &m.id, " Focus on budget. ")
+            .await
+            .unwrap();
+        assert_eq!(m.ai_instructions, "Focus on budget.");
+        assert_eq!(
+            get(&pool, &m.id).await.unwrap().summary,
+            "## Overview\nAgreed."
+        );
+
+        assert!(matches!(
+            set_summary(&pool, "nope", "x").await,
+            Err(AppError::NotFound(_))
+        ));
+        assert!(matches!(
+            set_ai_instructions(&pool, "nope", "x").await,
             Err(AppError::NotFound(_))
         ));
     }

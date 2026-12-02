@@ -9,6 +9,7 @@ import { TagEditor } from "../components/TagEditor";
 import { api } from "../services/api";
 import { Transcript } from "../components/Transcript";
 import { ActionItems } from "../components/ActionItems";
+import { MeetingSummary } from "../components/MeetingSummary";
 import { PasteTranscript } from "../components/PasteTranscript";
 import { formatDateTime } from "../lib/format";
 import { BulkBar, SelectAllRow } from "../components/BulkSelect";
@@ -255,6 +256,7 @@ export function MeetingsPage() {
 
       <PasteTranscript meetingId={meeting.id} />
       <Transcript meetingId={meeting.id} />
+      <MeetingSummary key={`summary-${meeting.id}`} meeting={meeting} />
       <ActionItems meetingId={meeting.id} />
 
       <section className="flex flex-col gap-2">

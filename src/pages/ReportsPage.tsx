@@ -3,11 +3,11 @@ import { SelectAllRow } from "../components/BulkSelect";
 import { formatDateTime } from "../lib/format";
 import { useSelection } from "../lib/bulk";
 import { api } from "../services/api";
-import { SwitchProvider } from "../components/SwitchProvider";
-import { accountText, outOfTokens, sentTo, type AiProvider } from "../lib/ai";
+import { CopyIconButton } from "../components/CopyIconButton";
+import { Markdown } from "../components/Markdown";
+import { savedSummariesText } from "../lib/summaries";
 import { useAppStore } from "../store/appStore";
 import type { Task } from "../types/tasks";
-import type { AiAccount } from "../types/summary";
 
 /** The calendar day of a meeting, as YYYY-MM-DD. */
 function dayOf(m: { scheduledStart: string | null; createdAt: string }): string {
@@ -26,12 +26,6 @@ export function ReportsPage() {
   const [to, setTo] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [preview, setPreview] = useState<AiAccount | null>(null);
-  const [switchFrom, setSwitchFrom] = useState<AiProvider | null>(null);
-  const [summary, setSummary] = useState<string | null>(null);
-  const [writing, setWriting] = useState(false);
-  const [summaryError, setSummaryError] = useState<string | null>(null);
-  const [summaryCopied, setSummaryCopied] = useState(false);
 
   useEffect(() => {
     api
@@ -71,42 +65,15 @@ export function ReportsPage() {
     }
   };
 
-  const openPreview = async () => {
-    setSummaryError(null);
-    setSummary(null);
-    setSummaryCopied(false);
-    setSwitchFrom(null);
-    try {
-      setPreview(await api.aiAccount());
-    } catch (e) {
-      setSummaryError(String(e));
-    }
-  };
-
-  const writeSummary = async () => {
-    setWriting(true);
-    setSummaryError(null);
-    setPreview(null);
-    try {
-      setSummary(await api.summarizeMeetings(chosen.map((m) => m.id)));
-    } catch (e) {
-      const from = outOfTokens(e);
-      if (from) setSwitchFrom(from);
-      else setSummaryError(String(e));
-    } finally {
-      setWriting(false);
-    }
-  };
-
-  const copySummary = async () => {
-    if (!summary) return;
-    try {
-      await navigator.clipboard.writeText(summary);
-      setSummaryCopied(true);
-    } catch (e) {
-      setSummaryError(String(e));
-    }
-  };
+  // Saved on each meeting page. Nothing is sent to an AI here.
+  const summaries = savedSummariesText(
+    chosen.map((m) => ({
+      title: m.title,
+      when: formatDateTime(m.scheduledStart ?? m.createdAt),
+      summary: m.summary,
+    })),
+  );
+  const missing = chosen.filter((m) => !m.summary.trim()).length;
 
   return (
     <div className="flex w-full flex-col gap-6 p-6">
@@ -220,73 +187,22 @@ export function ReportsPage() {
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-            Written summary
+            Written summaries
           </h2>
-          {chosen.length > 0 && !preview && !writing && !switchFrom && (
-            <button
-              type="button"
-              onClick={() => void openPreview()}
-              className="rounded-md bg-accent px-3 py-1 text-sm font-medium text-on-accent"
-            >
-              Write summary
-            </button>
-          )}
+          {chosen.length > 0 && <CopyIconButton label="Copy summaries" text={summaries} />}
         </div>
-        {preview && (
-          <div className="flex flex-col gap-3 rounded-md border border-slate-300 bg-slate-50 p-3 text-sm">
-            <p className="font-medium">{accountText(preview)}</p>
-            <p>
-              Continue sends the notes and transcripts of the {chosen.length} selected{" "}
-              {chosen.length === 1 ? "meeting" : "meetings"} to {sentTo[preview.provider]}. Nothing
-              else is sent.
-            </p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => void writeSummary()}
-                className="rounded-md bg-accent px-3 py-1 font-medium text-on-accent"
-              >
-                Continue
-              </button>
-              <button
-                type="button"
-                onClick={() => setPreview(null)}
-                className="rounded-md px-3 py-1 text-slate-600 hover:text-slate-900"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-        {switchFrom && (
-          <SwitchProvider
-            from={switchFrom}
-            onSwitched={() => {
-              setSwitchFrom(null);
-              void writeSummary();
-            }}
-            onCancel={() => setSwitchFrom(null)}
-          />
-        )}
-        {writing && (
-          <p className="text-sm text-slate-500">Writing the summary. This can take a minute.</p>
-        )}
-        {summaryError && <p className="text-sm text-red-600">{summaryError}</p>}
-        {summary && (
-          <div className="flex flex-col gap-2">
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => void copySummary()}
-                className="rounded-md border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-100"
-              >
-                {summaryCopied ? "Copied" : "Copy summary"}
-              </button>
-            </div>
-            <pre className="whitespace-pre-wrap rounded-md border border-slate-200 p-3 font-sans text-sm text-slate-800">
-              {summary}
-            </pre>
-          </div>
+        {chosen.length === 0 ? (
+          <p className="text-sm text-slate-400">Tick one or more meetings above.</p>
+        ) : (
+          <>
+            {missing > 0 && (
+              <p className="text-sm text-slate-500">
+                {missing} of {chosen.length} {chosen.length === 1 ? "meeting has" : "meetings have"}{" "}
+                no summary yet. Write one with the sparkle icon on the meeting page.
+              </p>
+            )}
+            <Markdown text={summaries} className="rounded-md border border-slate-200 p-3" />
+          </>
         )}
       </section>
     </div>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../services/api";
+import { Markdown } from "./Markdown";
 import { CopyIconButton } from "./CopyIconButton";
 import { markdownToHtml } from "../editor/markdownPaste";
 import { emailNoteTitle } from "../lib/sources";
@@ -226,9 +227,7 @@ export function EmailContext({ meetingId, onSaved }: { meetingId: string; onSave
       {step.kind === "summary" && (
         <div className="flex flex-col gap-2">
           <div className="flex items-start gap-1">
-            <pre className="min-w-0 flex-1 whitespace-pre-wrap rounded-md bg-slate-50 p-3 text-sm text-slate-800">
-              {step.text}
-            </pre>
+            <Markdown text={step.text} className="min-w-0 flex-1 rounded-md bg-slate-50 p-3" />
             <CopyIconButton label="Copy summary" text={step.text} />
           </div>
           <div>

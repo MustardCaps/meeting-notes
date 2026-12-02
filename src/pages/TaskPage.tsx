@@ -9,6 +9,7 @@ import { SendIconButtons, SendReviewPanel } from "../components/SendTasks";
 import { useSendTargets } from "../lib/useSendTargets";
 import { JiraStatus, TaskSentBadges } from "../components/TaskSentBadges";
 import type { SendTarget } from "../types/send";
+import { Markdown } from "../components/Markdown";
 import { api } from "../services/api";
 import { useAppStore } from "../store/appStore";
 import type { Task, TaskInput } from "../types/tasks";
@@ -249,9 +250,11 @@ export function TaskPage() {
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
             Description
           </h2>
-          <p className="whitespace-pre-wrap text-sm text-slate-800">
-            {task.description || "No description. Click Edit to add one."}
-          </p>
+          {task.description ? (
+            <Markdown text={task.description} />
+          ) : (
+            <p className="text-sm text-slate-800">No description. Click Edit to add one.</p>
+          )}
         </div>
         {error && <p className="text-sm text-red-600">{error}</p>}
       </div>

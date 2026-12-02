@@ -37,6 +37,10 @@ export const api = {
     invoke<Meeting>("set_meeting_archived", { id, archived }),
   setMeetingProject: (id: string, projectId: string | null) =>
     invoke<Meeting>("set_meeting_project", { id, projectId }),
+  setMeetingSummary: (id: string, summary: string) =>
+    invoke<Meeting>("set_meeting_summary", { id, summary }),
+  setMeetingAiInstructions: (id: string, instructions: string) =>
+    invoke<Meeting>("set_meeting_ai_instructions", { id, instructions }),
   listProjects: () => invoke<Project[]>("list_projects"),
   createProject: (name: string) => invoke<Project>("create_project", { name }),
   renameProject: (id: string, name: string) => invoke<void>("rename_project", { id, name }),
@@ -86,7 +90,8 @@ export const api = {
   deleteTag: (name: string) => invoke<void>("delete_tag", { name }),
   aiAccount: () => invoke<AiAccount>("ai_account"),
   copilotModels: () => invoke<string[]>("copilot_models"),
-  summarizeMeetings: (meetingIds: string[]) => invoke<string>("summarize_meetings", { meetingIds }),
+  writeMeetingSummary: (meetingId: string) =>
+    invoke<Meeting>("write_meeting_summary", { meetingId }),
   previewProjectSummary: (projectId: string, includeTranscripts: boolean) =>
     invoke<ProjectSummaryPreview>("preview_project_summary", { projectId, includeTranscripts }),
   summarizeProject: (projectId: string, instructions: string, includeTranscripts: boolean) =>

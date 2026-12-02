@@ -12,6 +12,10 @@ export interface Meeting {
   updatedAt: string;
   archivedAt: string | null;
   projectId: string | null;
+  /** Saved AI summary in Markdown, editable. Empty when not written. */
+  summary: string;
+  /** Optional instructions the user gives the AI for the summary. */
+  aiInstructions: string;
 }
 
 export interface MeetingInput {

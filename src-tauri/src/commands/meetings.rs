@@ -49,6 +49,24 @@ pub async fn set_meeting_project(
 }
 
 #[tauri::command]
+pub async fn set_meeting_summary(
+    state: State<'_, AppState>,
+    id: String,
+    summary: String,
+) -> Result<Meeting, AppError> {
+    meetings::set_summary(&state.pool, &id, &summary).await
+}
+
+#[tauri::command]
+pub async fn set_meeting_ai_instructions(
+    state: State<'_, AppState>,
+    id: String,
+    instructions: String,
+) -> Result<Meeting, AppError> {
+    meetings::set_ai_instructions(&state.pool, &id, &instructions).await
+}
+
+#[tauri::command]
 pub async fn delete_meeting(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
     let files = meetings::delete(&state.pool, &id).await?;
     remove_files_best_effort(&state, &files);

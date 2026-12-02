@@ -78,7 +78,9 @@ export function WorkEnvironmentSetting() {
               <span className="font-medium">Calendar.</span> Show a day&apos;s meetings from{" "}
               {status.calendarName} on the Meetings page, so you can pick which ones to add. Each
               request goes through Claude Code, and the calendar details are sent to Claude. Only
-              the meetings you pick are saved.
+              the meetings you pick are saved. Attendee names and email addresses are also requested
+              through Claude Code: attendees already in People are linked, and missing ones are
+              added to People.
             </span>
           </label>
           <label className="flex items-start gap-2 text-sm text-slate-700">

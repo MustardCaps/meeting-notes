@@ -11,7 +11,7 @@ See `README.md` for features (don't duplicate it here).
 
 - `src/`: React UI (`components/`, `lib/`, `services/api.ts`, `types/`)
 - `src-tauri/src/`: Rust backend (`commands/`, `storage/`, `claude.rs`, `copilot.rs`, `codex.rs`, `ai.rs`, `sources.rs`, `calendar.rs`, `email.rs`, `jira.rs`, `reminders.rs`, `mcp/` read-only connector)
-- `src-tauri/migrations/`: SQL migrations `0001`–`0020`
+- `src-tauri/migrations/`: SQL migrations `0001`–`0021`
 - `src-tauri/helpers/`: Swift helpers: ScreenCaptureKit (system audio), EventKit (Reminders)
 - `scripts/`: `build-local.sh`, `setup.sh`; `docs/sources.md`: optional sources plan
 
@@ -32,6 +32,7 @@ See `README.md` for features (don't duplicate it here).
 | Meeting archive + Projects tab (0012), note archive (0013) | Built, untested |
 | Dictation, sidebar project tree, copy transcript, bulk select | Built, untested |
 | Work environment (0020): None / Microsoft 365 / Google; Calendar + Email switches; Google Calendar import; Email context (Gmail search → pick ≤5 → summary → save as meeting note); one-tool Claude runs (`--setting-sources ""`, `--permission-mode dontAsk`, built-ins and Google connector write tools denied by name, `MCP_CONNECTION_NONBLOCKING=false`; never `--tools`, which hides claude.ai connectors) | Built; live tests passed 2026-11-26 (`cargo test -- --ignored reads_google_calendar_today searches_and_summarizes_gmail`), untested in app |
+| Calendar attendees as People (Microsoft 365 and Google, one shared path): import finds people by email then exact name (any case), creates only missing ones (email-only → email as name), links them as attendees; an event already in the app (same title and start moment) gets attendees added, never removed, no new meeting; message counts meetings, people, updated. Plan `2026-12-01-calendar-attendees.md` | Built; unit-tested; live Google read passed 2026-12-01 with no events that day; untested in app; Microsoft untested (no work Mac) |
 | Person location (0014) and time zone (0015) | Built, untested |
 | Action items: Find, review, Create tasks (owner saved in task description as `Owner: name`) | Built, untested |
 | Transcript import (.vtt/.srt/.txt/.docx), transcript collapse toggles | Built, untested |
@@ -43,6 +44,8 @@ See `README.md` for features (don't duplicate it here).
 | Jira status on task page: refresh icon, read-only `getJiraIssue` via Claude, saved with check time (0018) | Built, untested |
 | Project notes (0019): Notes section + new-note icon on project page, Project picker on note page | Built, untested |
 | Ask about this project (was Project summary): sparkle on project page, Your question + transcripts box + preview, copy / save as project note | Built, untested |
+| Saved meeting summary (0021): Summary section on meeting page (Instructions for AI box, sparkle writes and saves, asks before replacing, pencil edit, copy); input adds attendees and tasks; project questions send a meeting's saved summary instead of its notes and transcript; Reports shows saved summaries (no AI call, `summarize_meetings` removed) | Built, untested in app |
+| Markdown shown formatted (`src/lib/markdown.ts`, `Markdown` component): meeting summary, project answer, Reports summaries, email summary, task and tag descriptions. Raw HTML escaped, only http/https/mailto links (open in browser), images shown as alt text. Edit boxes and "what will be sent" previews stay raw | Built, untested in app |
 | Delete recording audio: trash icon per recording, frees disk space (0017) | Built, untested |
 | Read-only Claude / Copilot / Codex connector: `meeting-notes mcp` (stdio MCP server, DB opened read-only), Settings section with copy icons; never auto-registered | Built, untested by the owner |
 | Codex CLI as third AI provider (`codex exec --ephemeral --ignore-user-config`, tools off, read-only sandbox, Codex default model); switch prompt has one button per other provider; `find_binary` also searches nvm Node folders | Built; live test passed 2026-11-25, untested in app |

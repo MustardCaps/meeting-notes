@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { importMessage } from "../lib/calendarImport";
 import { api } from "../services/api";
 import { formatDateTime } from "../lib/format";
 import type { CalendarEvent } from "../types/calendar";
@@ -57,10 +58,7 @@ export function CalendarImport({ onCreated }: { onCreated: () => void }) {
     try {
       const chosen = picked.map((i) => events[i]);
       const result = await api.importCalendarEvents(chosen);
-      setMessage(
-        `Created ${result.created} ${result.created === 1 ? "meeting" : "meetings"}` +
-          (result.skipped ? `. ${result.skipped} already in the app.` : "."),
-      );
+      setMessage(importMessage(result));
       setEvents(null);
       setPicked([]);
       onCreated();

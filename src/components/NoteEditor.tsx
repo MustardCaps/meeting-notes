@@ -166,118 +166,122 @@ export function NoteEditor({
 
   return (
     <div className="flex flex-col gap-2">
-      <div
-        className="flex flex-wrap items-center gap-1 border-b border-slate-200 pb-2"
-        role="toolbar"
-      >
-        <button
-          type="button"
-          className={`${btn} ${active?.heading ? btnOn : ""}`}
-          onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
+      {/* Toolbar, dictation error, and link box stay pinned at the top of the page's scroll area
+          on long notes. bg-white follows the theme; -mt-2 pt-2 adds room only once pinned. */}
+      <div className="sticky top-0 z-10 -mt-2 flex flex-col gap-2 bg-white pt-2">
+        <div
+          className="flex flex-wrap items-center gap-1 border-b border-slate-200 pb-2"
+          role="toolbar"
         >
-          H2
-        </button>
-        <button
-          type="button"
-          className={`${btn} font-bold ${active?.bold ? btnOn : ""}`}
-          onClick={() => editor?.chain().focus().toggleBold().run()}
-        >
-          B
-        </button>
-        <button
-          type="button"
-          className={`${btn} italic ${active?.italic ? btnOn : ""}`}
-          onClick={() => editor?.chain().focus().toggleItalic().run()}
-        >
-          I
-        </button>
-        <button
-          type="button"
-          className={`${btn} underline ${active?.underline ? btnOn : ""}`}
-          onClick={() => editor?.chain().focus().toggleUnderline().run()}
-        >
-          U
-        </button>
-        <button
-          type="button"
-          className={`${btn} ${active?.bullet ? btnOn : ""}`}
-          onClick={() => editor?.chain().focus().toggleBulletList().run()}
-        >
-          • List
-        </button>
-        <button
-          type="button"
-          className={`${btn} ${active?.ordered ? btnOn : ""}`}
-          onClick={() => editor?.chain().focus().toggleOrderedList().run()}
-        >
-          1. List
-        </button>
-        <button
-          type="button"
-          className={btn}
-          onClick={() =>
-            editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
-          }
-        >
-          Table
-        </button>
-        <button
-          type="button"
-          className={`${btn} ${active?.link ? btnOn : ""}`}
-          onClick={() => setLinkOpen((v) => !v)}
-        >
-          Link
-        </button>
-        <button
-          type="button"
-          className={`${btn} flex items-center gap-1.5 ${dictation === "listening" ? btnOn : ""}`}
-          onClick={() => void toggleDictation()}
-          disabled={dictation === "working"}
-          aria-label={dictation === "listening" ? "Stop dictation" : "Dictate"}
-        >
-          <svg
-            aria-hidden="true"
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+          <button
+            type="button"
+            className={`${btn} ${active?.heading ? btnOn : ""}`}
+            onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
           >
-            <rect x="9" y="3" width="6" height="11" rx="3" />
-            <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-          </svg>
-          {dictation === "idle" ? "Dictate" : dictation === "listening" ? "Stop" : "Working…"}
-        </button>
-        <span className="ml-auto text-xs text-slate-400">Paste a screenshot to add an image</span>
-      </div>
-      {dictationError && <p className="text-xs text-red-600">{dictationError}</p>}
+            H2
+          </button>
+          <button
+            type="button"
+            className={`${btn} font-bold ${active?.bold ? btnOn : ""}`}
+            onClick={() => editor?.chain().focus().toggleBold().run()}
+          >
+            B
+          </button>
+          <button
+            type="button"
+            className={`${btn} italic ${active?.italic ? btnOn : ""}`}
+            onClick={() => editor?.chain().focus().toggleItalic().run()}
+          >
+            I
+          </button>
+          <button
+            type="button"
+            className={`${btn} underline ${active?.underline ? btnOn : ""}`}
+            onClick={() => editor?.chain().focus().toggleUnderline().run()}
+          >
+            U
+          </button>
+          <button
+            type="button"
+            className={`${btn} ${active?.bullet ? btnOn : ""}`}
+            onClick={() => editor?.chain().focus().toggleBulletList().run()}
+          >
+            • List
+          </button>
+          <button
+            type="button"
+            className={`${btn} ${active?.ordered ? btnOn : ""}`}
+            onClick={() => editor?.chain().focus().toggleOrderedList().run()}
+          >
+            1. List
+          </button>
+          <button
+            type="button"
+            className={btn}
+            onClick={() =>
+              editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+            }
+          >
+            Table
+          </button>
+          <button
+            type="button"
+            className={`${btn} ${active?.link ? btnOn : ""}`}
+            onClick={() => setLinkOpen((v) => !v)}
+          >
+            Link
+          </button>
+          <button
+            type="button"
+            className={`${btn} flex items-center gap-1.5 ${dictation === "listening" ? btnOn : ""}`}
+            onClick={() => void toggleDictation()}
+            disabled={dictation === "working"}
+            aria-label={dictation === "listening" ? "Stop dictation" : "Dictate"}
+          >
+            <svg
+              aria-hidden="true"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+            </svg>
+            {dictation === "idle" ? "Dictate" : dictation === "listening" ? "Stop" : "Working…"}
+          </button>
+          <span className="ml-auto text-xs text-slate-400">Paste a screenshot to add an image</span>
+        </div>
+        {dictationError && <p className="text-xs text-red-600">{dictationError}</p>}
 
-      {linkOpen && (
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            applyLink();
-          }}
-        >
-          <input
-            autoFocus
-            value={linkUrl}
-            onChange={(e) => setLinkUrl(e.target.value)}
-            placeholder="https://… (leave empty to remove link)"
-            className="flex-1 rounded-md border border-slate-300 px-2 py-1 text-sm"
-          />
-          <button type="submit" className={btn}>
-            Apply
-          </button>
-          <button type="button" className={btn} onClick={() => setLinkOpen(false)}>
-            Cancel
-          </button>
-        </form>
-      )}
+        {linkOpen && (
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              applyLink();
+            }}
+          >
+            <input
+              autoFocus
+              value={linkUrl}
+              onChange={(e) => setLinkUrl(e.target.value)}
+              placeholder="https://… (leave empty to remove link)"
+              className="flex-1 rounded-md border border-slate-300 px-2 py-1 text-sm"
+            />
+            <button type="submit" className={btn}>
+              Apply
+            </button>
+            <button type="button" className={btn} onClick={() => setLinkOpen(false)}>
+              Cancel
+            </button>
+          </form>
+        )}
+      </div>
 
       {/* Clicking anywhere in the body area focuses the editor, so the empty space below the text is usable. */}
       <div

@@ -23,7 +23,22 @@ fail() {
     exit 1
 }
 
-if pgrep -x "$APP_NAME" >/dev/null 2>&1; then
+# True when the app window is open. `meeting-notes mcp` (the read-only connector that Claude,
+# Copilot, or Codex starts) has the same process name but does not count: replacing the app on
+# disk does not stop it.
+app_running() {
+    local pid
+    for pid in $(pgrep -x "$APP_NAME" 2>/dev/null); do
+        case "$(ps -o args= -p "$pid" 2>/dev/null)" in
+            *" mcp") ;;
+            "") ;;
+            *) return 0 ;;
+        esac
+    done
+    return 1
+}
+
+if app_running; then
     fail "Meeting Notes is open. Quit it first (Meeting Notes menu → Quit Meeting Notes), then run this again."
 fi
 

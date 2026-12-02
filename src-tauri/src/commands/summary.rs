@@ -2,16 +2,21 @@ use crate::action_items::{self, ProposedTask};
 use crate::ai::{self, Account};
 use crate::error::AppError;
 use crate::state::AppState;
+use crate::storage::meetings::{self, Meeting};
 use crate::storage::summary;
 use serde::Serialize;
 use tauri::State;
 
-/// What we ask for. Fixed here, so the frontend cannot change the instruction.
-const REQUEST: &str = "The input is a set of meeting records, not a chat message. Summarize each \
-meeting separately. Use these headings for each: Decisions, Open questions, Action items. For each \
-action item give the owner and the due date when the text states them. Use only what the text says \
-and do not invent details. If a meeting has no notes or transcript, write 'No content recorded.' \
-Do not ask questions or ask for more text.";
+/// What a meeting's saved summary asks for. Fixed here, so the frontend cannot change it.
+const MEETING_SUMMARY_REQUEST: &str = "The input is the record of one meeting, not a chat \
+message: its details, attendees, notes, tasks, and sometimes a transcript. It may end with \
+instructions from the user. Write a summary in Markdown with exactly these headings, in this \
+order: '## Overview' (2 to 3 sentences), '## Decisions', '## Action items', '## Open questions'. \
+Give each action item its owner and due date, and write 'not stated' when the record does not \
+say. Under a heading with nothing to list, write 'None.' Use only what the record says and do not \
+invent details. If the meeting has no notes or transcript, say so in the Overview. Follow the \
+user's instructions about focus, what to skip, and who owns what, but keep the four headings. Do \
+not ask questions or ask for more text.";
 
 /// What "Ask about this project" asks for: an answer to the user's question when one comes first
 /// in the input, otherwise a summary.
@@ -35,27 +40,34 @@ pub async fn ai_account(state: State<'_, AppState>) -> Result<Account, AppError>
     ai::account(&state.pool).await
 }
 
+/// The text sent to the AI for a meeting summary: the record, then the user's instructions if any.
+fn summary_input(instructions: &str, records: &str) -> String {
+    let instructions = instructions.trim();
+    if instructions.is_empty() {
+        records.to_string()
+    } else {
+        format!("{records}\n\n=== Instructions from the user ===\n{instructions}")
+    }
+}
+
+/// Writes one meeting's summary with the AI provider chosen in Settings and saves it on the
+/// meeting, replacing any earlier one. The frontend asks before replacing.
 #[tauri::command]
-pub async fn summarize_meetings(
+pub async fn write_meeting_summary(
     state: State<'_, AppState>,
-    meeting_ids: Vec<String>,
-) -> Result<String, AppError> {
-    if meeting_ids.is_empty() {
-        return Err(AppError::Invalid("Pick at least one meeting.".into()));
-    }
-    let mut input = String::new();
-    for (i, id) in meeting_ids.iter().enumerate() {
-        input.push_str(&format!("=== Meeting {} ===\n", i + 1));
-        input.push_str(&summary::meeting_text(&state.pool, id).await?);
-        input.push('\n');
-    }
+    meeting_id: String,
+) -> Result<Meeting, AppError> {
+    let meeting = meetings::get(&state.pool, &meeting_id).await?;
+    let records = summary::meeting_summary_text(&state.pool, &meeting_id).await?;
+    let input = summary_input(&meeting.ai_instructions, &records);
     let size = input.chars().count();
     if size > summary::MAX_CHARS {
         return Err(AppError::Invalid(format!(
-            "These meetings are too long to send at once ({size} characters). Pick fewer."
+            "This meeting is too long to send at once ({size} characters)."
         )));
     }
-    ai::ask(&state.pool, REQUEST, &input).await
+    let reply = ai::ask(&state.pool, MEETING_SUMMARY_REQUEST, &input).await?;
+    meetings::set_summary(&state.pool, &meeting_id, &reply).await
 }
 
 /// Finds action items in one meeting's notes and transcript. Returns them for review; nothing is
@@ -136,7 +148,16 @@ pub async fn summarize_project(
 
 #[cfg(test)]
 mod tests {
-    use super::project_input;
+    use super::{project_input, summary_input};
+
+    #[test]
+    fn summary_instructions_come_after_records_only_when_given() {
+        assert_eq!(summary_input(" \n ", "records"), "records");
+        assert_eq!(
+            summary_input(" Skip small talk. ", "records"),
+            "records\n\n=== Instructions from the user ===\nSkip small talk."
+        );
+    }
 
     #[test]
     fn question_comes_first_only_when_given() {

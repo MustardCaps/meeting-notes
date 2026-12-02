@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useAppStore } from "../store/appStore";
+import { matchesProject, type ProjectChoice } from "../lib/taskProject";
+import type { Project } from "../types/projects";
 import { api } from "../services/api";
 import { BulkBar, SelectAllRow } from "../components/BulkSelect";
 import { confirmBulk, runEach, useSelection } from "../lib/bulk";
@@ -54,6 +56,7 @@ const emptyDraft: TaskInput = {
 export function TasksPage() {
   const meetings = useAppStore((s) => s.meetings);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [view, setView] = useState<View>("list");
   const [draft, setDraft] = useState<TaskInput>(emptyDraft);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +70,10 @@ export function TasksPage() {
 
   useEffect(() => {
     void reload();
+    api
+      .listProjects()
+      .then(setProjects)
+      .catch((e: unknown) => setError(String(e)));
   }, []);
 
   const run = async (action: () => Promise<unknown>) => {
@@ -93,9 +100,12 @@ export function TasksPage() {
   };
 
   const [filter, setFilter] = useState<Filter>("all");
+  const [projectChoice, setProjectChoice] = useState<ProjectChoice>("all");
   const today = todayString();
-  const open = tasks.filter((t) => t.status === "open");
-  const done = tasks.filter((t) => t.status === "done");
+  // The project filter comes first; Show, the Done block, and the matrix all use what is left.
+  const inProject = tasks.filter((t) => matchesProject(t, meetings, projectChoice));
+  const open = inProject.filter((t) => t.status === "open");
+  const done = inProject.filter((t) => t.status === "done");
   // "Completed" shows finished tasks; every other choice shows open ones.
   const base = filter === "completed" ? done : open;
   const shown =
@@ -238,6 +248,24 @@ export function TasksPage() {
           <option value="do">Do first only</option>
           <option value="overdue">Overdue only</option>
           <option value="completed">Completed</option>
+        </select>
+        <label htmlFor="task-project" className="ml-2 text-slate-600">
+          Project
+        </label>
+        <select
+          id="task-project"
+          aria-label="Filter by project"
+          value={projectChoice}
+          onChange={(e) => setProjectChoice(e.target.value)}
+          className="max-w-56 rounded-md border border-slate-300 px-2 py-1 text-sm"
+        >
+          <option value="all">All projects</option>
+          <option value="none">No project</option>
+          {projects.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
         </select>
       </div>
 

@@ -85,6 +85,8 @@ pub(crate) mod tests {
             updated_at: "2026-11-19T10:00:00.000Z".into(),
             archived_at: None,
             project_id: None,
+            summary: String::new(),
+            ai_instructions: String::new(),
         }
     }
 

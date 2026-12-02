@@ -12,6 +12,10 @@ export interface CalendarEvent {
 }
 
 export interface ImportResult {
+  /** Meetings created. */
   created: number;
-  skipped: number;
+  /** Events already in the app: no new meeting, attendees added. */
+  updated: number;
+  /** People created for attendees not already in People. */
+  peopleCreated: number;
 }

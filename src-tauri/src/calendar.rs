@@ -197,6 +197,15 @@ mod tests {
         let events = fetch_day(google, &today, "America/Los_Angeles")
             .await
             .unwrap();
-        println!("{} events", events.len());
+        let attendees: usize = events.iter().map(|e| e.attendees.len()).sum();
+        let emails = events
+            .iter()
+            .flat_map(|e| &e.attendee_emails)
+            .filter(|m| m.contains('@'))
+            .count();
+        println!(
+            "{} events, {attendees} attendees, {emails} emails",
+            events.len()
+        );
     }
 }

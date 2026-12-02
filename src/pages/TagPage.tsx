@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { DetailLayout } from "../components/DetailLayout";
 import { RelatedPanel } from "../components/RelatedPanel";
 import { EditIconButton } from "../components/EditIconButton";
+import { Markdown } from "../components/Markdown";
 import { api } from "../services/api";
 import { pathFor } from "../lib/links";
 import { normalizeTag } from "../lib/tags";
@@ -197,9 +198,11 @@ export function TagPage() {
           </form>
         ) : (
           <div className="flex items-start justify-between gap-3">
-            <p className="whitespace-pre-wrap text-sm text-slate-700">
-              {info?.description || "No description yet."}
-            </p>
+            {info?.description ? (
+              <Markdown text={info.description} className="min-w-0 flex-1" />
+            ) : (
+              <p className="text-sm text-slate-700">No description yet.</p>
+            )}
             <EditIconButton
               label="Edit description"
               onClick={() => {

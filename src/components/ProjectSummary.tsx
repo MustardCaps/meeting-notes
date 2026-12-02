@@ -8,6 +8,7 @@ import { accountText, outOfTokens, sentTo, type AiProvider } from "../lib/ai";
 import { ClearIconButton } from "./ClearIconButton";
 import { CopyIconButton } from "./CopyIconButton";
 import { SaveIconButton } from "./SaveIconButton";
+import { Markdown } from "./Markdown";
 import { SwitchProvider } from "./SwitchProvider";
 import type { AiAccount, ProjectSummaryPreview } from "../types/summary";
 
@@ -183,6 +184,10 @@ export function ProjectSummary({
               What will be sent
               {preview && ` (${preview.chars.toLocaleString()} characters)`}
             </span>
+            <span className="text-xs text-slate-500">
+              A meeting with a saved summary sends that summary and its tasks, not its notes or
+              transcript.
+            </span>
             <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md border border-slate-200 bg-slate-50 p-2 font-sans text-xs text-slate-700">
               {preview ? preview.text : "Loading…"}
             </pre>
@@ -227,7 +232,7 @@ export function ProjectSummary({
               </Link>
             </p>
           )}
-          <p className="whitespace-pre-wrap text-slate-800">{summary}</p>
+          <Markdown text={summary} />
           <button
             type="button"
             onClick={() => setStage("review")}

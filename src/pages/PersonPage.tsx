@@ -8,6 +8,7 @@ import { PersonForm } from "../components/PersonForm";
 import { api } from "../services/api";
 import { clockIn, describeDifference, useMyTimeZone } from "../lib/timeZones";
 import type { Person, PersonInput } from "../types/people";
+import { confirmAction } from "../services/dialogs";
 
 const emptyInput: PersonInput = {
   name: "",
@@ -94,12 +95,11 @@ export function PersonPage() {
             setEditing(false);
           }}
           onDelete={async () => {
-            if (
-              !window.confirm(
-                `Delete ${person.name}? They will be removed from meetings and notes.`,
-              )
-            )
-              return;
+            const ok = await confirmAction(
+              `Delete ${person.name}?`,
+              "They will be removed from meetings and notes.",
+            );
+            if (!ok) return;
             await api.deletePerson(person.id);
             navigate("/people", { replace: true });
           }}

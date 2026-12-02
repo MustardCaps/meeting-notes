@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { confirmAction } from "../services/dialogs";
 
 /**
  * Tracks which rows of a list are ticked. Ids that no longer exist in the list are ignored,
@@ -25,10 +26,10 @@ export function useSelection(ids: string[]) {
   };
 }
 
-/** Asks once before a bulk action. */
-export function confirmBulk(count: number, noun: string, verb: string): boolean {
+/** Asks once before a bulk action. Resolves true only when the user confirms. */
+export function confirmBulk(count: number, noun: string, verb: string): Promise<boolean> {
   const plural = count === 1 ? noun : `${noun}s`;
-  return window.confirm(`${verb} ${count} ${plural}? This can't be undone.`);
+  return confirmAction(`${verb} ${count} ${plural}?`, "This can't be undone.", verb);
 }
 
 /** Runs one action per id, in order. Returns how many worked and the first error, if any. */

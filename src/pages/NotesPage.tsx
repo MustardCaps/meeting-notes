@@ -42,7 +42,7 @@ export function NotesPage() {
   };
   const bulkDelete = async () => {
     const ids = sel.selected;
-    if (!confirmBulk(ids.length, "note", "Delete")) return;
+    if (!(await confirmBulk(ids.length, "note", "Delete"))) return;
     setBulkError(null);
     const { done: removed, error: failed } = await runEach(ids, (id) => api.deleteNote(id));
     sel.clear();

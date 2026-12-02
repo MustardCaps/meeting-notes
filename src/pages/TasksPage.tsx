@@ -14,6 +14,7 @@ import { SendIconButtons, SendReviewPanel } from "../components/SendTasks";
 import { useSendTargets } from "../lib/useSendTargets";
 import { TaskSentBadges } from "../components/TaskSentBadges";
 import type { SendTarget } from "../types/send";
+import { confirmAction } from "../services/dialogs";
 
 type View = "list" | "matrix";
 type Filter = "all" | "do" | "overdue" | "completed";
@@ -125,7 +126,7 @@ export function TasksPage() {
   const [sendTo, setSendTo] = useState<{ target: SendTarget; ids: string[] } | null>(null);
   const bulkDelete = async () => {
     const ids = sel.selected;
-    if (!confirmBulk(ids.length, "task", "Delete")) return;
+    if (!(await confirmBulk(ids.length, "task", "Delete"))) return;
     setBulkError(null);
     const { done: removed, error: failed } = await runEach(ids, (id) => api.deleteTask(id));
     sel.clear();
@@ -451,8 +452,8 @@ function TaskRow({
         {isDone ? "Reopen" : "Done"}
       </button>
       <DeleteIconButton
-        onClick={() => {
-          if (window.confirm(`Delete task "${task.title}"?`))
+        onClick={async () => {
+          if (await confirmAction(`Delete task "${task.title}"?`, "This cannot be undone."))
             void onRun(() => api.deleteTask(task.id));
         }}
       />

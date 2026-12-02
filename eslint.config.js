@@ -20,6 +20,24 @@ export default tseslint.config(
     rules: {
       ...reactHooks.configs.recommended.rules,
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
+      // The Tauri dialog plugin makes these async (they return a Promise, always truthy), so
+      // `if (window.confirm(...))` never waits. Use confirmAction in src/services/dialogs.ts.
+      "no-restricted-globals": [
+        "error",
+        { name: "confirm", message: "Use await confirmAction() from services/dialogs." },
+        { name: "alert", message: "Use the dialog plugin's message()." },
+        { name: "prompt", message: "Not supported in the app window." },
+      ],
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "window",
+          property: "confirm",
+          message: "Use await confirmAction() from services/dialogs.",
+        },
+        { object: "window", property: "alert", message: "Use the dialog plugin's message()." },
+        { object: "window", property: "prompt", message: "Not supported in the app window." },
+      ],
     },
   },
 );

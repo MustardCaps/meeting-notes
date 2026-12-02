@@ -9,6 +9,7 @@ import { EditIconButton } from "./EditIconButton";
 import type { PastedTranscript } from "../types/pasted";
 import type { TranscriptSegment } from "../types/transcript";
 import { DeleteIconButton } from "./DeleteIconButton";
+import { confirmAction } from "../services/dialogs";
 
 /** Paste a transcript copied from Teams to save it under this meeting as its own transcript. */
 export function PasteTranscript({ meetingId }: { meetingId: string }) {
@@ -119,8 +120,11 @@ export function PasteTranscript({ meetingId }: { meetingId: string }) {
   };
 
   const remove = async (paste: PastedTranscript) => {
-    if (!window.confirm(`Delete "${paste.title}" and its lines? Recordings are not affected.`))
-      return;
+    const ok = await confirmAction(
+      `Delete "${paste.title}"?`,
+      "Its lines are deleted. Recordings are not affected.",
+    );
+    if (!ok) return;
     setError(null);
     setMessage(null);
     try {

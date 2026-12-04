@@ -129,6 +129,9 @@ sign in to Microsoft or Google itself.
   clicking a tag lists the items that carry it. The **Tags** page lists every tag with its count.
   Rename a tag there, or delete it from every item (the items stay). Renaming a tag to a name
   that already exists joins the two. Each tag has an optional description and a created date.
+  When a meeting gets a transcript, tags it mentions are added to the meeting. Turn this off for
+  one tag with **Add automatically** on its page. A tag you remove from a meeting is not added
+  back to it.
   Its page shows a count by type (for example "2 meetings · 1 task") and has Rename, Delete, and
   Edit description.
 - **Drawings:** on a note, click *Open drawing* under the note. Each note has one Excalidraw

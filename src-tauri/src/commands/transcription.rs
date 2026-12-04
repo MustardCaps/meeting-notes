@@ -1,8 +1,10 @@
 use crate::error::AppError;
 use crate::state::AppState;
 use crate::storage::pasted;
+use crate::storage::tags;
 use crate::storage::transcript::{self, Segment};
 use crate::transcribe;
+use serde::Serialize;
 use tauri::{AppHandle, State};
 
 #[tauri::command]
@@ -14,15 +16,26 @@ pub async fn transcribe_meeting(
     transcribe::start(&app, &meeting_id, recording_id).await
 }
 
-/// Saves a pasted transcript as its own item under a meeting.
+/// A saved paste, and the tags its meeting gained from it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedPaste {
+    #[serde(flatten)]
+    paste: pasted::PastedTranscript,
+    tags_added: Vec<String>,
+}
+
+/// Saves a pasted transcript as its own item under a meeting, then adds the tags it names.
 #[tauri::command]
 pub async fn save_pasted_transcript(
     state: State<'_, AppState>,
     meeting_id: String,
     title: String,
     lines: Vec<pasted::PastedLine>,
-) -> Result<pasted::PastedTranscript, AppError> {
-    pasted::create(&state.pool, &meeting_id, &title, &lines).await
+) -> Result<SavedPaste, AppError> {
+    let paste = pasted::create(&state.pool, &meeting_id, &title, &lines).await?;
+    let tags_added = tags::add_after_save(&state.pool, &meeting_id).await;
+    Ok(SavedPaste { paste, tags_added })
 }
 
 #[tauri::command]

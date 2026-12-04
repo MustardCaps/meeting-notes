@@ -57,6 +57,16 @@ export function TagPage() {
     }
   };
 
+  const saveAutoAdd = async (on: boolean) => {
+    setError(null);
+    try {
+      await api.setTagAutoAdd(name, on);
+      await loadInfo();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
   // "2 meetings · 1 task", from the items themselves.
   const breakdown = items
     ? groups
@@ -213,6 +223,21 @@ export function TagPage() {
           </div>
         )}
       </section>
+
+      {info && (
+        <label className="flex items-start gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={info.autoAdd}
+            onChange={(e) => void saveAutoAdd(e.target.checked)}
+            className="mt-0.5"
+          />
+          <span>
+            <span className="font-medium">Add automatically.</span> Add this tag to a meeting when
+            its transcript mentions it.
+          </span>
+        </label>
+      )}
 
       {error && <p className="text-sm text-red-600">{error}</p>}
       {items === null && !error && <p className="text-sm text-slate-400">Loading…</p>}

@@ -45,6 +45,15 @@ pub async fn set_tag_description(
 }
 
 #[tauri::command]
+pub async fn set_tag_auto_add(
+    state: State<'_, AppState>,
+    name: String,
+    on: bool,
+) -> Result<(), AppError> {
+    tags::set_auto_add(&state.pool, &name, on).await
+}
+
+#[tauri::command]
 pub async fn create_tag(state: State<'_, AppState>, name: String) -> Result<(), AppError> {
     tags::create(&state.pool, &name).await
 }

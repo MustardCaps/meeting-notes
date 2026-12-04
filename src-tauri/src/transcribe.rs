@@ -6,7 +6,7 @@ use crate::error::AppError;
 use crate::models::{self, DEFAULT_MODEL, MODEL_SETTING};
 use crate::state::AppState;
 use crate::storage::transcript::NewSegment;
-use crate::storage::{recordings, settings, transcript};
+use crate::storage::{recordings, settings, tags, transcript};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager};
@@ -136,6 +136,8 @@ pub async fn start(
                     transcript::replace(&state.pool, &meeting, &recording_id, &segments).await;
                 match saved {
                     Ok(()) => {
+                        // Before the event, so the page reads the new tags when it refreshes.
+                        tags::add_after_save(&state.pool, &meeting).await;
                         let _ = app.emit(
                             "transcription-done",
                             Done {

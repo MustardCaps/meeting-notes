@@ -1,7 +1,7 @@
 //! Tags on meetings, notes, people and tasks. A tag name is unique and case-insensitive.
 
 use crate::error::AppError;
-use crate::storage::{new_id, now};
+use crate::storage::{new_id, now, transcript};
 use serde::Serialize;
 use sqlx::SqlitePool;
 
@@ -14,6 +14,8 @@ pub struct TagCount {
     pub description: String,
     pub created_at: String,
     pub count: i64,
+    /// Whether transcripts may add this tag to meetings.
+    pub auto_add: bool,
 }
 
 /// One item that carries a tag, with the title to show for it.
@@ -38,7 +40,7 @@ pub fn normalize(raw: &str) -> Option<String> {
 /// Every tag in use, with how many items carry it. Most used first.
 pub async fn list(pool: &SqlitePool) -> Result<Vec<TagCount>, AppError> {
     Ok(sqlx::query_as::<_, TagCount>(
-        "SELECT g.name AS name, g.description AS description, g.created_at AS created_at, COUNT(t.id) AS count FROM tags g \
+        "SELECT g.name AS name, g.description AS description, g.created_at AS created_at, COUNT(t.id) AS count, g.auto_add AS auto_add FROM tags g \
          LEFT JOIN taggings t ON t.tag_id = g.id GROUP BY g.id ORDER BY count DESC, g.name COLLATE NOCASE",
     )
     .fetch_all(pool)
@@ -53,6 +55,19 @@ pub async fn set_description(
 ) -> Result<(), AppError> {
     let result = sqlx::query("UPDATE tags SET description = ? WHERE name = ?")
         .bind(description.trim())
+        .bind(name)
+        .execute(pool)
+        .await?;
+    if result.rows_affected() == 0 {
+        return Err(AppError::NotFound(format!("tag #{name}")));
+    }
+    Ok(())
+}
+
+/// Sets whether transcripts may add a tag to meetings. Fails if there is no such tag.
+pub async fn set_auto_add(pool: &SqlitePool, name: &str, on: bool) -> Result<(), AppError> {
+    let result = sqlx::query("UPDATE tags SET auto_add = ? WHERE name = ?")
+        .bind(on)
         .bind(name)
         .execute(pool)
         .await?;
@@ -97,7 +112,8 @@ pub async fn for_item(pool: &SqlitePool, kind: &str, id: &str) -> Result<Vec<Str
     .await?)
 }
 
-/// Replaces the tags on one item. Missing tags are created.
+/// Replaces the tags on one item. Missing tags are created. Tags taken off a meeting are
+/// remembered, so a transcript does not add them back; putting one back forgets that.
 pub async fn set_for_item(
     pool: &SqlitePool,
     kind: &str,
@@ -109,6 +125,16 @@ pub async fn set_for_item(
     }
     let ts = now();
     let mut tx = pool.begin().await?;
+    if kind == "meeting" {
+        // Remember every current tag as removed; the ones kept are forgotten again below.
+        sqlx::query(
+            "INSERT OR IGNORE INTO removed_meeting_tags (meeting_id, tag_id) \
+             SELECT taggable_id, tag_id FROM taggings WHERE taggable_type = 'meeting' AND taggable_id = ?",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
     sqlx::query("DELETE FROM taggings WHERE taggable_type = ? AND taggable_id = ?")
         .bind(kind)
         .bind(id)
@@ -141,9 +167,98 @@ pub async fn set_for_item(
         .bind(&ts)
         .execute(&mut *tx)
         .await?;
+        if kind == "meeting" {
+            sqlx::query("DELETE FROM removed_meeting_tags WHERE meeting_id = ? AND tag_id = ?")
+                .bind(id)
+                .bind(&tag_id)
+                .execute(&mut *tx)
+                .await?;
+        }
     }
     tx.commit().await?;
     Ok(())
+}
+
+/// Lowercase words separated by single spaces, with a space at each end. Anything that is not a
+/// letter or digit separates words.
+fn words(text: &str) -> String {
+    let lower = text.to_lowercase();
+    let mut out = String::from(" ");
+    for word in lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+    {
+        out.push_str(word);
+        out.push(' ');
+    }
+    out
+}
+
+/// True when `text` (from `words`) has the tag as whole words, or with an "s" on the end. Tags
+/// with fewer than two letters or digits never match.
+fn mentions(text: &str, tag: &str) -> bool {
+    let tag = words(tag);
+    let tag = tag.trim();
+    if tag.chars().filter(|c| c.is_alphanumeric()).count() < 2 {
+        return false;
+    }
+    text.contains(&format!(" {tag} ")) || text.contains(&format!(" {tag}s "))
+}
+
+/// Adds every existing tag named in the meeting's transcript to the meeting, except tags switched
+/// off and tags the user removed from this meeting. Never creates or removes a tag. Returns the
+/// names that were added.
+pub async fn add_from_transcript(
+    pool: &SqlitePool,
+    meeting_id: &str,
+) -> Result<Vec<String>, AppError> {
+    let lines: Vec<String> = transcript::list(pool, meeting_id)
+        .await?
+        .into_iter()
+        .map(|s| s.text)
+        .collect();
+    let text = words(&lines.join(" "));
+    let all: Vec<(String, String)> = sqlx::query_as(
+        "SELECT id, name FROM tags WHERE auto_add = 1 AND id NOT IN \
+         (SELECT tag_id FROM removed_meeting_tags WHERE meeting_id = ?) \
+         ORDER BY name COLLATE NOCASE",
+    )
+    .bind(meeting_id)
+    .fetch_all(pool)
+    .await?;
+    let ts = now();
+    let mut added = Vec::new();
+    let mut tx = pool.begin().await?;
+    for (tag_id, name) in all {
+        if !mentions(&text, &name) {
+            continue;
+        }
+        let result = sqlx::query(
+            "INSERT OR IGNORE INTO taggings (id, tag_id, taggable_type, taggable_id, created_at) VALUES (?, ?, 'meeting', ?, ?)",
+        )
+        .bind(new_id())
+        .bind(&tag_id)
+        .bind(meeting_id)
+        .bind(&ts)
+        .execute(&mut *tx)
+        .await?;
+        if result.rows_affected() > 0 {
+            added.push(name);
+        }
+    }
+    tx.commit().await?;
+    Ok(added)
+}
+
+/// `add_from_transcript` for right after a transcript is saved: a failure is logged, so it never
+/// makes the save look failed.
+pub async fn add_after_save(pool: &SqlitePool, meeting_id: &str) -> Vec<String> {
+    add_from_transcript(pool, meeting_id)
+        .await
+        .unwrap_or_else(|e| {
+            eprintln!("meeting-notes: could not add tags from the transcript: {e}");
+            Vec::new()
+        })
 }
 
 /// Every item that carries a tag, across meetings, notes, people and tasks.
@@ -206,6 +321,23 @@ pub async fn rename(pool: &SqlitePool, old: &str, new: &str) -> Result<(), AppEr
                 .bind(&old_id)
                 .execute(&mut *tx)
                 .await?;
+            // Remembered removals move too, except on meetings that carry the tag.
+            sqlx::query(
+                "INSERT OR IGNORE INTO removed_meeting_tags (meeting_id, tag_id) \
+                 SELECT meeting_id, ? FROM removed_meeting_tags WHERE tag_id = ?",
+            )
+            .bind(&target_id)
+            .bind(&old_id)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query(
+                "DELETE FROM removed_meeting_tags WHERE tag_id = ? AND meeting_id IN \
+                 (SELECT taggable_id FROM taggings WHERE tag_id = ? AND taggable_type = 'meeting')",
+            )
+            .bind(&target_id)
+            .bind(&target_id)
+            .execute(&mut *tx)
+            .await?;
             sqlx::query("DELETE FROM tags WHERE id = ?")
                 .bind(&old_id)
                 .execute(&mut *tx)
@@ -243,6 +375,182 @@ pub async fn delete(pool: &SqlitePool, name: &str) -> Result<(), AppError> {
 mod tests {
     use super::*;
     use crate::db::test_pool;
+    use crate::storage::pasted::{self, PastedLine};
+
+    #[test]
+    fn mentions_matches_whole_words_and_plural() {
+        let text = words("We set the Budget's Q3-roadmap, and two SPARKS flew. Plan_B it is.");
+        assert!(mentions(&text, "budget"));
+        assert!(mentions(&text, "q3_Roadmap"));
+        assert!(mentions(&text, "Spark"));
+        assert!(mentions(&text, "plan-b"));
+        assert!(!mentions(&text, "road"));
+        assert!(!mentions(&text, "spar"));
+        assert!(!mentions(&text, "roadmap q3"));
+        // Too short, or nothing left after cleaning.
+        assert!(!mentions(&text, "b"));
+        assert!(!mentions(&text, "--"));
+    }
+
+    #[tokio::test]
+    async fn transcript_adds_only_existing_tags_and_removes_none() {
+        let (_dir, pool) = test_pool().await;
+        let input = |title: &str| MeetingInput {
+            title: title.into(),
+            scheduled_start: None,
+            location: None,
+            description: String::new(),
+        };
+        let m = meetings::create(&pool, &input("Kickoff")).await.unwrap();
+        let other = meetings::create(&pool, &input("Other")).await.unwrap();
+        for name in ["Budget", "Hiring", "Spark-Roadmap"] {
+            create(&pool, name).await.unwrap();
+        }
+        set_for_item(&pool, "meeting", &m.id, &["Kept".into()])
+            .await
+            .unwrap();
+        assert!(add_from_transcript(&pool, &m.id).await.unwrap().is_empty());
+
+        // The second tag's words are split over two lines.
+        let lines: Vec<PastedLine> = ["The budgets and the spark", "roadmap are late."]
+            .iter()
+            .map(|text| PastedLine {
+                start_ms: 0,
+                speaker: Some("Hiring".into()),
+                text: (*text).into(),
+            })
+            .collect();
+        pasted::create(&pool, &m.id, "", &lines).await.unwrap();
+
+        let added = add_from_transcript(&pool, &m.id).await.unwrap();
+        assert_eq!(added, vec!["Budget", "Spark-Roadmap"]);
+        assert_eq!(
+            for_item(&pool, "meeting", &m.id).await.unwrap(),
+            vec!["Budget", "Kept", "Spark-Roadmap"]
+        );
+        assert!(add_from_transcript(&pool, &m.id).await.unwrap().is_empty());
+        assert!(
+            for_item(&pool, "meeting", &other.id)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(list(&pool).await.unwrap().len(), 4);
+    }
+
+    /// A meeting whose transcript is the given text.
+    async fn meeting_saying(pool: &SqlitePool, text: &str) -> String {
+        let m = meetings::create(
+            pool,
+            &MeetingInput {
+                title: "Weekly".into(),
+                scheduled_start: None,
+                location: None,
+                description: String::new(),
+            },
+        )
+        .await
+        .unwrap();
+        let line = PastedLine {
+            start_ms: 0,
+            speaker: None,
+            text: text.into(),
+        };
+        pasted::create(pool, &m.id, "", &[line]).await.unwrap();
+        m.id
+    }
+
+    #[tokio::test]
+    async fn switched_off_tag_is_not_added() {
+        let (_dir, pool) = test_pool().await;
+        create(&pool, "Design").await.unwrap();
+        assert!(list(&pool).await.unwrap()[0].auto_add);
+        let first = meeting_saying(&pool, "design").await;
+        assert_eq!(
+            add_from_transcript(&pool, &first).await.unwrap(),
+            vec!["Design"]
+        );
+
+        set_auto_add(&pool, "design", false).await.unwrap();
+        assert!(!list(&pool).await.unwrap()[0].auto_add);
+        let second = meeting_saying(&pool, "design").await;
+        assert!(
+            add_from_transcript(&pool, &second)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        // The meeting that already had it keeps it.
+        assert_eq!(
+            for_item(&pool, "meeting", &first).await.unwrap(),
+            vec!["Design"]
+        );
+
+        set_auto_add(&pool, "Design", true).await.unwrap();
+        assert_eq!(
+            add_from_transcript(&pool, &second).await.unwrap(),
+            vec!["Design"]
+        );
+        assert!(set_auto_add(&pool, "missing", true).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn removed_tag_stays_removed_until_added_by_hand() {
+        let (_dir, pool) = test_pool().await;
+        create(&pool, "Budget").await.unwrap();
+        let m = meeting_saying(&pool, "budget").await;
+        let other = meeting_saying(&pool, "budget").await;
+        add_from_transcript(&pool, &m).await.unwrap();
+
+        set_for_item(&pool, "meeting", &m, &[]).await.unwrap();
+        assert!(add_from_transcript(&pool, &m).await.unwrap().is_empty());
+        // Saving other tags later does not forget the removal.
+        set_for_item(&pool, "meeting", &m, &["Other".into()])
+            .await
+            .unwrap();
+        assert!(add_from_transcript(&pool, &m).await.unwrap().is_empty());
+        assert_eq!(
+            add_from_transcript(&pool, &other).await.unwrap(),
+            vec!["Budget"]
+        );
+
+        // Added back by hand: the removal is forgotten.
+        set_for_item(&pool, "meeting", &m, &["budget".into()])
+            .await
+            .unwrap();
+        let left: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM removed_meeting_tags r JOIN tags g ON g.id = r.tag_id WHERE g.name = 'Budget'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(left, 0);
+
+        // Remembered removals don't block deleting the tag or the meeting.
+        set_for_item(&pool, "meeting", &m, &[]).await.unwrap();
+        delete(&pool, "Budget").await.unwrap();
+        meetings::delete(&pool, &m).await.unwrap();
+        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM removed_meeting_tags")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    #[tokio::test]
+    async fn merge_moves_remembered_removals() {
+        let (_dir, pool) = test_pool().await;
+        for name in ["Money", "Budget"] {
+            create(&pool, name).await.unwrap();
+        }
+        let m = meeting_saying(&pool, "budget").await;
+        set_for_item(&pool, "meeting", &m, &["Money".into()])
+            .await
+            .unwrap();
+        set_for_item(&pool, "meeting", &m, &[]).await.unwrap();
+        rename(&pool, "Money", "Budget").await.unwrap();
+        assert!(add_from_transcript(&pool, &m).await.unwrap().is_empty());
+    }
 
     #[tokio::test]
     async fn rename_and_merge_move_taggings() {

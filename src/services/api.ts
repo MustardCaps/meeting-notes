@@ -8,7 +8,7 @@ import type { Attachment, NoteImageUpload } from "../types/attachment";
 import type { SearchHit } from "../types/search";
 import type { RecordingInfo, StopResult, SystemAudioAccess } from "../types/recording";
 import type { TranscriptSegment } from "../types/transcript";
-import type { PastedTranscript } from "../types/pasted";
+import type { PastedTranscript, SavedPaste } from "../types/pasted";
 import type { ProposedTask } from "../types/actions";
 import type { ModelStatus } from "../types/models";
 import type { RecordingTitle } from "../types/recording";
@@ -86,6 +86,7 @@ export const api = {
   createTag: (name: string) => invoke<void>("create_tag", { name }),
   setTagDescription: (name: string, description: string) =>
     invoke<void>("set_tag_description", { name, description }),
+  setTagAutoAdd: (name: string, on: boolean) => invoke<void>("set_tag_auto_add", { name, on }),
   renameTag: (old: string, next: string) => invoke<void>("rename_tag", { old, new: next }),
   deleteTag: (name: string) => invoke<void>("delete_tag", { name }),
   aiAccount: () => invoke<AiAccount>("ai_account"),
@@ -133,7 +134,7 @@ export const api = {
     meetingId: string,
     title: string,
     lines: { startMs: number; speaker: string | null; text: string }[],
-  ) => invoke<PastedTranscript>("save_pasted_transcript", { meetingId, title, lines }),
+  ) => invoke<SavedPaste>("save_pasted_transcript", { meetingId, title, lines }),
   listPastedTranscripts: (meetingId: string) =>
     invoke<PastedTranscript[]>("list_pasted_transcripts", { meetingId }),
   renamePastedTranscript: (id: string, title: string) =>

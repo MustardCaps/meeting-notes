@@ -11,7 +11,7 @@ See `README.md` for features (don't duplicate it here).
 
 - `src/`: React UI (`components/`, `lib/`, `services/api.ts`, `types/`)
 - `src-tauri/src/`: Rust backend (`commands/`, `storage/`, `claude.rs`, `copilot.rs`, `codex.rs`, `ai.rs`, `sources.rs`, `calendar.rs`, `email.rs`, `jira.rs`, `reminders.rs`, `mcp/` read-only connector)
-- `src-tauri/migrations/`: SQL migrations `0001`–`0021`
+- `src-tauri/migrations/`: SQL migrations `0001`–`0022`
 - `src-tauri/helpers/`: Swift helpers: ScreenCaptureKit (system audio), EventKit (Reminders)
 - `scripts/`: `build-local.sh`, `setup.sh`; `docs/sources.md`: optional sources plan
 
@@ -36,6 +36,7 @@ See `README.md` for features (don't duplicate it here).
 | Back arrow left of breadcrumbs (hidden when no previous screen; `src/lib/history.ts` reads react-router's `history.state.idx`), ⌘[ back / ⌘] forward in `Layout.tsx`; Tasks page Project filter (All / No project / each project; a task's project is its meeting's project) | Built, untested in app |
 | Person location (0014) and time zone (0015) | Built, untested |
 | Action items: Find, review, Create tasks (owner saved in task description as `Owner: name`) | Built, untested |
+| Tags added from transcripts: after a transcript is saved (recorded, pasted, imported), existing tags named in it (whole words, optional "s") are added to the meeting; none created or removed; a failure never blocks the save (`tags::add_from_transcript`). "Add automatically" checkbox per tag; tags removed from a meeting by hand are not added back (0022). Other follow-ups not built, owner to decide: see plan `2026-12-03-auto-tag-transcripts.md` | Built; unit-tested, untested in app |
 | Transcript import (.vtt/.srt/.txt/.docx), transcript collapse toggles | Built, untested |
 | Note toolbar pinned on long notes (toolbar, link box, dictation error stay at the top while text scrolls; theme background) | Built, untested in app |
 | Markdown paste, light code blocks; People teal Save / rose Cancel / Structure view | Built, untested |

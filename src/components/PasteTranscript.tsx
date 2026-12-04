@@ -6,10 +6,16 @@ import { importExtensions, parseTranscriptFile } from "../lib/transcriptImport";
 import { formatDateTime } from "../lib/format";
 import { formatClock } from "../lib/audioFormat";
 import { EditIconButton } from "./EditIconButton";
-import type { PastedTranscript } from "../types/pasted";
+import type { PastedTranscript, SavedPaste } from "../types/pasted";
 import type { TranscriptSegment } from "../types/transcript";
 import { DeleteIconButton } from "./DeleteIconButton";
 import { confirmAction } from "../services/dialogs";
+
+function savedMessage(verb: string, saved: SavedPaste): string {
+  const base = `${verb} "${saved.title}" with ${saved.lineCount} lines.`;
+  if (saved.tagsAdded.length === 0) return base;
+  return `${base} Tags added: ${saved.tagsAdded.map((t) => `#${t}`).join(", ")}.`;
+}
 
 /** Paste a transcript copied from Teams to save it under this meeting as its own transcript. */
 export function PasteTranscript({ meetingId }: { meetingId: string }) {
@@ -82,7 +88,7 @@ export function PasteTranscript({ meetingId }: { meetingId: string }) {
     setMessage(null);
     try {
       const saved = await api.savePastedTranscript(meetingId, title, lines);
-      setMessage(`Saved "${saved.title}" with ${saved.lineCount} lines.`);
+      setMessage(savedMessage("Saved", saved));
       setText("");
       setTitle("");
       await reload();
@@ -109,7 +115,7 @@ export function PasteTranscript({ meetingId }: { meetingId: string }) {
       const bytes = new Uint8Array(await api.readImportFile(picked)).buffer;
       const lines = await parseTranscriptFile(name, bytes);
       const saved = await api.savePastedTranscript(meetingId, name.replace(/\.[^.]+$/, ""), lines);
-      setMessage(`Imported "${saved.title}" with ${saved.lineCount} lines.`);
+      setMessage(savedMessage("Imported", saved));
       await reload();
       window.dispatchEvent(new Event("transcript-changed"));
     } catch (e) {

@@ -6,6 +6,8 @@ export interface TagCount {
   description: string;
   createdAt: string;
   count: number;
+  /** Whether transcripts may add this tag to meetings. */
+  autoAdd: boolean;
 }
 
 export interface TaggedItem {

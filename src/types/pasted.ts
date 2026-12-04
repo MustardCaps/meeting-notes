@@ -5,3 +5,9 @@ export interface PastedTranscript {
   createdAt: string;
   lineCount: number;
 }
+
+// Mirrors SavedPaste in src-tauri/src/commands/transcription.rs.
+export interface SavedPaste extends PastedTranscript {
+  /** Tags the meeting gained because the transcript names them. */
+  tagsAdded: string[];
+}

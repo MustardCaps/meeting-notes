@@ -118,6 +118,7 @@ pub fn run() {
             commands::tags::items_with_tag,
             commands::tags::create_tag,
             commands::tags::set_tag_description,
+            commands::tags::set_tag_auto_add,
             commands::tags::rename_tag,
             commands::tags::delete_tag,
             commands::summary::ai_account,

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { api } from "../services/api";
 import { normalizeTag, tagSuggestions } from "../lib/tags";
 import type { TaggableKind } from "../types/tags";
+import type { TranscriptionDone } from "../types/transcript";
 
 /**
  * Tags on one item. Typing lists matching existing tags to pick from; Enter on other text adds a
@@ -31,6 +33,27 @@ export function TagEditor({ kind, id }: { kind: TaggableKind; id: string }) {
       .tagsForItem(kind, id)
       .then(setTags)
       .catch((e: unknown) => setError(String(e)));
+  }, [kind, id]);
+
+  // A saved transcript can add tags to its meeting, so read them again.
+  useEffect(() => {
+    if (kind !== "meeting") return;
+    let cancelled = false;
+    const reload = () => {
+      api
+        .tagsForItem(kind, id)
+        .then((next) => !cancelled && setTags(next))
+        .catch((e: unknown) => !cancelled && setError(String(e)));
+    };
+    window.addEventListener("transcript-changed", reload);
+    const unlisten = listen<TranscriptionDone>("transcription-done", (e) => {
+      if (e.payload.meetingId === id) reload();
+    });
+    return () => {
+      cancelled = true;
+      window.removeEventListener("transcript-changed", reload);
+      void unlisten.then((f) => f());
+    };
   }, [kind, id]);
 
   const save = async (next: string[]) => {

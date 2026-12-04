@@ -37,6 +37,7 @@ See `README.md` for features (don't duplicate it here).
 | Person location (0014) and time zone (0015) | Built, untested |
 | Action items: Find, review, Create tasks (owner saved in task description as `Owner: name`) | Built, untested |
 | Transcript import (.vtt/.srt/.txt/.docx), transcript collapse toggles | Built, untested |
+| Note toolbar pinned on long notes (toolbar, link box, dictation error stay at the top while text scrolls; theme background) | Built, untested in app |
 | Markdown paste, light code blocks; People teal Save / rose Cancel / Structure view | Built, untested |
 | Settings > AI provider (Claude Code default, or Copilot CLI) with out-of-tokens Switch/Cancel prompt; Copilot model menu (default `claude-sonnet-5.5`) | Built, untested |
 | Settings theme picker with color palettes | In progress |

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { api } from "../services/api";
 import { useAppStore } from "../store/appStore";
-import type { Note } from "../types/note";
+import type { NoteSummary } from "../types/note";
 import type { Project } from "../types/projects";
 
 /** Which project a note is in. Changes save right away, like the meeting page's Project picker. */
-export function NoteFiling({ note }: { note: Note }) {
+export function NoteFiling({ note }: { note: NoteSummary }) {
   const refresh = useAppStore((s) => s.refresh);
   const [projects, setProjects] = useState<Project[]>([]);
   const [busy, setBusy] = useState(false);

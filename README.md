@@ -61,6 +61,9 @@ sign in to Microsoft or Google itself.
 - **Archive notes:** on a note, *Archive note* hides it from the Notes list without deleting it. The
   Notes list has *Active* and *Archived* views. Archiving a note does not change its meeting, and
   archiving a meeting does not archive its notes.
+- **Filter lists:** the box at the top of the Meetings and Notes lists narrows them as you type
+  (titles, and meeting locations). The x icon or Esc clears it. To search inside note text and
+  transcripts, use the search box in the sidebar (⌘F).
 - **Work environment:** Settings > Work environment picks None, Microsoft 365, or Google. Under
   it, *Calendar* and *Email* are each off until you tick them. Both go through Claude Code's
   connectors, so the text goes to Claude; they work only with Claude Code, whatever the AI

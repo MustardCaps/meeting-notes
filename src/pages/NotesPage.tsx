@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { formatDateTime } from "../lib/format";
 import { NoteForm } from "../components/NoteForm";
@@ -13,6 +13,9 @@ import { BulkBar, SelectAllRow } from "../components/BulkSelect";
 import { confirmBulk, runEach, useSelection } from "../lib/bulk";
 import { useAppStore } from "../store/appStore";
 import { DeleteIconButton } from "../components/DeleteIconButton";
+import { ListFilter } from "../components/ListFilter";
+import { matchesFilter } from "../lib/filter";
+import type { Note } from "../types/note";
 
 function segment(on: boolean): string {
   return `rounded px-2.5 py-1 ${on ? "bg-white font-medium text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`;
@@ -31,10 +34,31 @@ export function NotesPage() {
   const refresh = useAppStore((s) => s.refresh);
   const [view, setView] = useState<"active" | "archived">("active");
   const showArchived = view === "archived";
-  const visible = notes.filter((n) => (n.archivedAt !== null) === showArchived);
+  const [filter, setFilter] = useState("");
+  const visible = notes.filter(
+    (n) => (n.archivedAt !== null) === showArchived && matchesFilter(filter, n.title),
+  );
   const sel = useSelection(visible.map((n) => n.id));
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [archiveError, setArchiveError] = useState<string | null>(null);
+  // The list holds notes without their text, so the open note is loaded in full here.
+  const [full, setFull] = useState<Note | null>(null);
+  const [fullError, setFullError] = useState<{ id: string; message: string } | null>(null);
+  useEffect(() => {
+    if (!noteId || noteId === "new") return;
+    let live = true;
+    api
+      .getNote(noteId)
+      .then((n) => {
+        if (live) setFull(n);
+      })
+      .catch((e: unknown) => {
+        if (live) setFullError({ id: noteId, message: String(e) });
+      });
+    return () => {
+      live = false;
+    };
+  }, [noteId]);
   const switchView = (next: "active" | "archived") => {
     setView(next);
     sel.clear();
@@ -70,27 +94,30 @@ export function NotesPage() {
             New note
           </button>
         </div>
-        <div
-          role="group"
-          aria-label="Show"
-          className="flex w-fit gap-1 rounded-md bg-slate-100 p-1 text-sm"
-        >
-          <button
-            type="button"
-            aria-pressed={!showArchived}
-            onClick={() => switchView("active")}
-            className={segment(!showArchived)}
+        <div className="flex flex-wrap items-center gap-3">
+          <ListFilter value={filter} onChange={setFilter} placeholder="Filter notes" />
+          <div
+            role="group"
+            aria-label="Show"
+            className="flex w-fit gap-1 rounded-md bg-slate-100 p-1 text-sm"
           >
-            Active ({activeCount})
-          </button>
-          <button
-            type="button"
-            aria-pressed={showArchived}
-            onClick={() => switchView("archived")}
-            className={segment(showArchived)}
-          >
-            Archived ({archivedCount})
-          </button>
+            <button
+              type="button"
+              aria-pressed={!showArchived}
+              onClick={() => switchView("active")}
+              className={segment(!showArchived)}
+            >
+              Active ({activeCount})
+            </button>
+            <button
+              type="button"
+              aria-pressed={showArchived}
+              onClick={() => switchView("archived")}
+              className={segment(showArchived)}
+            >
+              Archived ({archivedCount})
+            </button>
+          </div>
         </div>
         <BulkBar
           count={sel.selected.length}
@@ -101,9 +128,11 @@ export function NotesPage() {
         {bulkError && <p className="text-sm text-red-600">{bulkError}</p>}
         {sorted.length === 0 && (
           <p className="text-sm text-slate-400">
-            {showArchived
-              ? "No archived notes. Archive one from its page."
-              : "Every note is archived. Switch to Archived to see them."}
+            {filter.trim()
+              ? "No notes match the filter."
+              : showArchived
+                ? "No archived notes. Archive one from its page."
+                : "Every note is archived. Switch to Archived to see them."}
           </p>
         )}
         {sorted.length > 0 && (
@@ -198,30 +227,36 @@ export function NotesPage() {
       related={<RelatedPanel key={note.id} kind="note" id={note.id} />}
       crumbs={[{ label: "Notes", to: "/notes" }, { label: note.title || "Untitled" }]}
     >
-      <NoteForm
-        key={note.id}
-        note={note}
-        meetings={meetings}
-        dataRoot={dataRoot}
-        onSave={async (input) => {
-          await saveNote(note.id, input);
-        }}
-        onDelete={async () => {
-          await deleteNote(note.id);
-          navigate("/notes", { replace: true });
-        }}
-        filing={<NoteFiling key={`note-filing-${note.id}`} note={note} />}
-        archived={note.archivedAt !== null}
-        onArchive={async () => {
-          setArchiveError(null);
-          try {
-            await api.setNoteArchived(note.id, !note.archivedAt);
-            await refresh();
-          } catch (e) {
-            setArchiveError(String(e));
-          }
-        }}
-      />
+      {full?.id !== note.id ? (
+        <p className={`text-sm ${fullError?.id === note.id ? "text-red-600" : "text-slate-500"}`}>
+          {fullError?.id === note.id ? fullError.message : "Loading…"}
+        </p>
+      ) : (
+        <NoteForm
+          key={note.id}
+          note={full}
+          meetings={meetings}
+          dataRoot={dataRoot}
+          onSave={async (input) => {
+            await saveNote(note.id, input);
+          }}
+          onDelete={async () => {
+            await deleteNote(note.id);
+            navigate("/notes", { replace: true });
+          }}
+          filing={<NoteFiling key={`note-filing-${note.id}`} note={note} />}
+          archived={note.archivedAt !== null}
+          onArchive={async () => {
+            setArchiveError(null);
+            try {
+              await api.setNoteArchived(note.id, !note.archivedAt);
+              await refresh();
+            } catch (e) {
+              setArchiveError(String(e));
+            }
+          }}
+        />
+      )}
       {archiveError && <p className="text-sm text-red-600">{archiveError}</p>}
       <PeoplePicker
         key={`note-people-${note.id}`}

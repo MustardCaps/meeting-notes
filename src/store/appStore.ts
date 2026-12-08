@@ -1,11 +1,12 @@
 import { create } from "zustand";
 import { api } from "../services/api";
 import type { Meeting, MeetingInput } from "../types/meeting";
-import type { Note, NoteInput } from "../types/note";
+import type { Note, NoteInput, NoteSummary } from "../types/note";
 
 interface AppState {
   meetings: Meeting[];
-  notes: Note[];
+  /** Notes without their text; the note page loads the full note. */
+  notes: NoteSummary[];
   loaded: boolean;
   /** Absolute app data dir, needed to show stored images. */
   dataRoot: string;
@@ -17,6 +18,12 @@ interface AppState {
   deleteNote: (id: string) => Promise<void>;
   saveMeeting: (id: string | null, input: MeetingInput) => Promise<Meeting>;
   deleteMeeting: (id: string) => Promise<void>;
+}
+
+/** Drops the note text so the list stays small. */
+function summary(note: Note): NoteSummary {
+  const { id, meetingId, title, createdAt, updatedAt, archivedAt, projectId } = note;
+  return { id, meetingId, title, createdAt, updatedAt, archivedAt, projectId };
 }
 
 function upsert<T extends { id: string }>(list: T[], item: T): T[] {
@@ -46,7 +53,7 @@ export const useAppStore = create<AppState>((set) => ({
 
   saveNote: async (id, input) => {
     const note = id ? await api.updateNote(id, input) : await api.createNote(input);
-    set((s) => ({ notes: upsert(s.notes, note) }));
+    set((s) => ({ notes: upsert(s.notes, summary(note)) }));
     return note;
   },
 

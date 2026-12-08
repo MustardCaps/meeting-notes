@@ -1,14 +1,14 @@
 use crate::commands::meetings::remove_files_best_effort;
 use crate::error::AppError;
 use crate::state::AppState;
-use crate::storage::notes::{self, Note, NoteInput};
+use crate::storage::notes::{self, Note, NoteInput, NoteSummary};
 use tauri::State;
 
 #[tauri::command]
 pub async fn list_notes(
     state: State<'_, AppState>,
     meeting_id: Option<String>,
-) -> Result<Vec<Note>, AppError> {
+) -> Result<Vec<NoteSummary>, AppError> {
     notes::list(&state.pool, meeting_id.as_deref()).await
 }
 

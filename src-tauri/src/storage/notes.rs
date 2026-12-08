@@ -18,6 +18,19 @@ pub struct Note {
     pub project_id: Option<String>,
 }
 
+/// A note without its text, for lists. The note page loads the full note with `get`.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteSummary {
+    pub id: String,
+    pub meeting_id: Option<String>,
+    pub title: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub archived_at: Option<String>,
+    pub project_id: Option<String>,
+}
+
 /// The editor sends TipTap HTML. The plain-text copy (for search) is derived here, never trusted from the client.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,16 +42,19 @@ pub struct NoteInput {
 
 const DEFAULT_TITLE: &str = "Untitled note";
 
-pub async fn list(pool: &SqlitePool, meeting_id: Option<&str>) -> Result<Vec<Note>, AppError> {
+pub async fn list(
+    pool: &SqlitePool,
+    meeting_id: Option<&str>,
+) -> Result<Vec<NoteSummary>, AppError> {
     let rows = match meeting_id {
         Some(mid) => {
-            sqlx::query_as::<_, Note>("SELECT id, meeting_id, title, content_html, content_text, created_at, updated_at, archived_at, project_id FROM notes WHERE meeting_id = ? ORDER BY updated_at DESC")
+            sqlx::query_as::<_, NoteSummary>("SELECT id, meeting_id, title, created_at, updated_at, archived_at, project_id FROM notes WHERE meeting_id = ? ORDER BY updated_at DESC")
                 .bind(mid)
                 .fetch_all(pool)
                 .await?
         }
         None => {
-            sqlx::query_as::<_, Note>("SELECT id, meeting_id, title, content_html, content_text, created_at, updated_at, archived_at, project_id FROM notes ORDER BY updated_at DESC")
+            sqlx::query_as::<_, NoteSummary>("SELECT id, meeting_id, title, created_at, updated_at, archived_at, project_id FROM notes ORDER BY updated_at DESC")
                 .fetch_all(pool)
                 .await?
         }
@@ -313,6 +329,23 @@ mod tests {
         assert_eq!(for_meeting.len(), 1);
         assert_eq!(for_meeting[0].id, linked.id);
         assert_eq!(list(&pool, None).await.unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn list_leaves_out_note_text() {
+        let (_dir, pool) = test_pool().await;
+        let note = create(&pool, &body("Long", "<p>secret body</p>"))
+            .await
+            .unwrap();
+        let rows = list(&pool, None).await.unwrap();
+        assert_eq!(rows[0].title, "Long");
+        let json = serde_json::to_string(&rows).unwrap();
+        assert!(!json.contains("contentHtml"));
+        assert!(!json.contains("secret body"));
+        assert_eq!(
+            get(&pool, &note.id).await.unwrap().content_text,
+            "secret body"
+        );
     }
 
     #[tokio::test]

@@ -3,7 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { DataPaths } from "../types/app";
 import type { Meeting, MeetingInput } from "../types/meeting";
-import type { Note, NoteInput } from "../types/note";
+import type { Note, NoteSummary, NoteInput } from "../types/note";
 import type { Attachment, NoteImageUpload } from "../types/attachment";
 import type { SearchHit } from "../types/search";
 import type { RecordingInfo, StopResult, SystemAudioAccess } from "../types/recording";
@@ -49,7 +49,7 @@ export const api = {
   setNoteArchived: (id: string, archived: boolean) =>
     invoke<Note>("set_note_archived", { id, archived }),
   listNotes: (meetingId?: string | null) =>
-    invoke<Note[]>("list_notes", { meetingId: meetingId ?? null }),
+    invoke<NoteSummary[]>("list_notes", { meetingId: meetingId ?? null }),
   getNote: (id: string) => invoke<Note>("get_note", { id }),
   createNote: (input: NoteInput) => invoke<Note>("create_note", { input }),
   updateNote: (id: string, input: NoteInput) => invoke<Note>("update_note", { id, input }),

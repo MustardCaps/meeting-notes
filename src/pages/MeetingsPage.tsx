@@ -16,6 +16,8 @@ import { BulkBar, SelectAllRow } from "../components/BulkSelect";
 import { confirmBulk, runEach, useSelection } from "../lib/bulk";
 import { useAppStore } from "../store/appStore";
 import { DeleteIconButton } from "../components/DeleteIconButton";
+import { ListFilter } from "../components/ListFilter";
+import { matchesFilter } from "../lib/filter";
 import { MeetingFiling } from "../components/MeetingFiling";
 import { CalendarImport } from "../components/CalendarImport";
 import { EmailContext } from "../components/EmailContext";
@@ -35,7 +37,10 @@ export function MeetingsPage() {
   const refresh = useAppStore((s) => s.refresh);
   const [view, setView] = useState<"active" | "archived">("active");
   const showArchived = view === "archived";
-  const visible = meetings.filter((m) => (m.archivedAt !== null) === showArchived);
+  const [filter, setFilter] = useState("");
+  const visible = meetings.filter(
+    (m) => (m.archivedAt !== null) === showArchived && matchesFilter(filter, m.title, m.location),
+  );
   const sel = useSelection(visible.map((m) => m.id));
   const [bulkError, setBulkError] = useState<string | null>(null);
   const bulkDelete = async () => {
@@ -78,27 +83,30 @@ export function MeetingsPage() {
           </button>
         </div>
         <CalendarImport onCreated={() => void refresh()} />
-        <div
-          role="group"
-          aria-label="Show"
-          className="flex w-fit gap-1 rounded-md bg-slate-100 p-1 text-sm"
-        >
-          <button
-            type="button"
-            aria-pressed={!showArchived}
-            onClick={() => switchView("active")}
-            className={segment(!showArchived)}
+        <div className="flex flex-wrap items-center gap-3">
+          <ListFilter value={filter} onChange={setFilter} placeholder="Filter meetings" />
+          <div
+            role="group"
+            aria-label="Show"
+            className="flex w-fit gap-1 rounded-md bg-slate-100 p-1 text-sm"
           >
-            Active ({activeCount})
-          </button>
-          <button
-            type="button"
-            aria-pressed={showArchived}
-            onClick={() => switchView("archived")}
-            className={segment(showArchived)}
-          >
-            Archived ({archivedCount})
-          </button>
+            <button
+              type="button"
+              aria-pressed={!showArchived}
+              onClick={() => switchView("active")}
+              className={segment(!showArchived)}
+            >
+              Active ({activeCount})
+            </button>
+            <button
+              type="button"
+              aria-pressed={showArchived}
+              onClick={() => switchView("archived")}
+              className={segment(showArchived)}
+            >
+              Archived ({archivedCount})
+            </button>
+          </div>
         </div>
         <BulkBar
           count={sel.selected.length}
@@ -109,9 +117,11 @@ export function MeetingsPage() {
         {bulkError && <p className="text-sm text-red-600">{bulkError}</p>}
         {sorted.length === 0 && (
           <p className="text-sm text-slate-400">
-            {showArchived
-              ? "No archived meetings. Archive one from its page."
-              : "Every meeting is archived. Switch to Archived to see them."}
+            {filter.trim()
+              ? "No meetings match the filter."
+              : showArchived
+                ? "No archived meetings. Archive one from its page."
+                : "Every meeting is archived. Switch to Archived to see them."}
           </p>
         )}
         {sorted.length > 0 && (

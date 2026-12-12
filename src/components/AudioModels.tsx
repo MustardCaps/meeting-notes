@@ -21,6 +21,20 @@ export function AudioModels() {
       .then(setModels)
       .catch((e: unknown) => setError(String(e)));
 
+  // Load the models and the saved choice when Settings opens.
+  useEffect(() => {
+    api
+      .listModels()
+      .then(setModels)
+      .catch((e: unknown) => setError(String(e)));
+    api
+      .getSetting(MODEL_SETTING)
+      .then((name) => {
+        if (name) setSelected(name);
+      })
+      .catch((e: unknown) => setError(String(e)));
+  }, []);
+
   useEffect(() => {
     const unlisten = listen<DownloadProgress>("model-download-progress", (e) => {
       setProgress((p) => ({

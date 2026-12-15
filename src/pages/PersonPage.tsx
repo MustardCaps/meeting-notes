@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { CopyIconButton } from "../components/CopyIconButton";
+import { itemReference } from "../lib/itemReference";
 import { Link, useNavigate, useParams } from "react-router";
 import { DetailLayout } from "../components/DetailLayout";
 import { RelatedPanel } from "../components/RelatedPanel";
@@ -118,7 +120,10 @@ export function PersonPage() {
     >
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-4">
-          <h1 className="text-xl font-semibold text-slate-900">{person.name}</h1>
+          <div className="flex items-center gap-1">
+            <h1 className="text-xl font-semibold text-slate-900">{person.name}</h1>
+            <CopyIconButton label="Copy reference for AI" text={itemReference("person", person)} />
+          </div>
           <EditIconButton label="Edit person" onClick={() => setEditing(true)} />
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">

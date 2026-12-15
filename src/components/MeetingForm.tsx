@@ -6,6 +6,8 @@ import type { Meeting, MeetingInput } from "../types/meeting";
 import { DeleteIconButton } from "./DeleteIconButton";
 import { SaveIconButton } from "./SaveIconButton";
 import { ClearIconButton } from "./ClearIconButton";
+import { CopyIconButton } from "./CopyIconButton";
+import { itemReference } from "../lib/itemReference";
 import { ArchiveIconButton } from "./ArchiveIconButton";
 
 interface MeetingFormProps {
@@ -67,7 +69,15 @@ export function MeetingForm({ meeting, onSave, onDelete, onArchive, onCancel }: 
       }}
     >
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-lg font-semibold">{meeting ? "Edit meeting" : "New meeting"}</h1>
+        <div className="flex items-center gap-1">
+          <h1 className="text-lg font-semibold">{meeting ? "Edit meeting" : "New meeting"}</h1>
+          {meeting && (
+            <CopyIconButton
+              label="Copy reference for AI"
+              text={itemReference("meeting", meeting)}
+            />
+          )}
+        </div>
         <div className="flex items-center gap-2">
           {message && (
             <span

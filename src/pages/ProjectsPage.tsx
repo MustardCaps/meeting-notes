@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { CopyIconButton } from "../components/CopyIconButton";
+import { itemReference } from "../lib/itemReference";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../services/api";
 import { useAppStore } from "../store/appStore";
@@ -262,7 +264,13 @@ export function ProjectsPage() {
           </form>
         ) : (
           <div className="flex items-center justify-between gap-4">
-            <h1 className="text-xl font-semibold text-slate-900">{project.name}</h1>
+            <div className="flex items-center gap-1">
+              <h1 className="text-xl font-semibold text-slate-900">{project.name}</h1>
+              <CopyIconButton
+                label="Copy reference for AI"
+                text={itemReference("project", project)}
+              />
+            </div>
             <div className="flex gap-1">
               <button
                 type="button"

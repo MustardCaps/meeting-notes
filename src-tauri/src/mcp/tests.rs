@@ -22,7 +22,7 @@ async fn fixture() -> (tempfile::TempDir, PathBuf) {
         "INSERT INTO attachments (id, owner_type, owner_id, kind, relative_path, created_at) \
          VALUES ('r1', 'meeting', 'm1', 'recording', 'audio/a.wav', ?1)",
         "INSERT INTO transcript_segments (id, meeting_id, recording_id, seq, start_ms, end_ms, text, speaker, created_at) \
-         VALUES ('s1', 'm1', 'r1', 0, 65000, 70000, 'quartz is on budget', 'Me', ?1)",
+         VALUES ('s1', 'm1', 'r1', 0, 65000, 70000, 'quartz is on budget é', 'Me', ?1)",
     ] {
         sqlx::query(sql).bind(ts).execute(&pool).await.unwrap();
     }
@@ -32,13 +32,37 @@ async fn fixture() -> (tempfile::TempDir, PathBuf) {
     (dir, path)
 }
 
+/// A data folder for calls that read no files.
+fn nowhere() -> &'static Path {
+    Path::new("/nonexistent")
+}
+
+/// Runs statements on the fixture database before it is opened read-only.
+async fn seed(path: &Path, statements: &[&'static str]) {
+    let pool = db::connect(path).await.unwrap();
+    for &sql in statements {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    pool.close().await;
+}
+
+/// The raw result of a tool call, read with `dir` as the data folder.
+async fn raw(pool: &SqlitePool, dir: &Path, name: &str, args: Value) -> Value {
+    let line = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": { "name": name, "arguments": args },
+    })
+    .to_string();
+    handle_line(pool, dir, &line).await.expect("a reply")["result"].clone()
+}
+
 async fn call(pool: &SqlitePool, name: &str, args: Value) -> Value {
     let line = json!({
         "jsonrpc": "2.0", "id": 7, "method": "tools/call",
         "params": { "name": name, "arguments": args },
     })
     .to_string();
-    let reply = handle_line(pool, &line).await.expect("a reply");
+    let reply = handle_line(pool, nowhere(), &line).await.expect("a reply");
     let result = &reply["result"];
     assert_ne!(result["isError"], json!(true), "{name} failed: {result}");
     serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap()
@@ -58,6 +82,7 @@ async fn handshake_lists_read_only_tools_and_ignores_notifications() {
 
     let init = handle_line(
         &pool,
+        nowhere(),
         r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}"#,
     )
     .await
@@ -67,11 +92,15 @@ async fn handshake_lists_read_only_tools_and_ignores_notifications() {
     assert_eq!(init["result"]["serverInfo"]["name"], "meeting-notes");
 
     let note = r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;
-    assert!(handle_line(&pool, note).await.is_none());
+    assert!(handle_line(&pool, nowhere(), note).await.is_none());
 
-    let list = handle_line(&pool, r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)
-        .await
-        .unwrap();
+    let list = handle_line(
+        &pool,
+        nowhere(),
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+    )
+    .await
+    .unwrap();
     let tools = list["result"]["tools"].as_array().unwrap();
     assert!(tools.len() >= 10);
     for tool in tools {
@@ -83,11 +112,15 @@ async fn handshake_lists_read_only_tools_and_ignores_notifications() {
         );
     }
 
-    let unknown = handle_line(&pool, r#"{"jsonrpc":"2.0","id":3,"method":"nope"}"#)
-        .await
-        .unwrap();
+    let unknown = handle_line(
+        &pool,
+        nowhere(),
+        r#"{"jsonrpc":"2.0","id":3,"method":"nope"}"#,
+    )
+    .await
+    .unwrap();
     assert_eq!(unknown["error"]["code"], -32601);
-    let bad = handle_line(&pool, "not json").await.unwrap();
+    let bad = handle_line(&pool, nowhere(), "not json").await.unwrap();
     assert_eq!(bad["error"]["code"], -32700);
 }
 
@@ -129,14 +162,6 @@ async fn tools_return_app_data() {
         "{transcript}"
     );
 
-    let short = call(
-        &pool,
-        "get_meeting",
-        json!({ "id": "m1", "max_transcript_chars": 5 }),
-    )
-    .await;
-    assert!(short["transcript"].as_str().unwrap().contains("cut:"));
-
     let project = call(&pool, "get_project", json!({ "id": "apollo" })).await;
     assert_eq!(project["meetings"][0]["id"], "m1");
     assert_eq!(project["tasks"][0]["id"], "t1");
@@ -168,7 +193,7 @@ async fn tool_errors_are_reported_to_the_ai() {
         let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
                            "params": { "name": name, "arguments": args } })
         .to_string();
-        let reply = handle_line(&pool, &line).await.unwrap();
+        let reply = handle_line(&pool, nowhere(), &line).await.unwrap();
         assert_eq!(reply["result"]["isError"], true, "{name} {reply}");
     }
 }
@@ -192,4 +217,131 @@ async fn missing_database_is_never_created() {
     let path = dir.path().join("app.db");
     assert!(open_read_only(&path).await.is_err());
     assert!(!path.exists());
+}
+
+#[tokio::test]
+async fn meetings_and_notes_hand_over_everything() {
+    let (_dir, path) = fixture().await;
+    seed(&path, &[
+        "UPDATE meetings SET summary = 'Agreed on pelican', summary_updated_at = '2026-11-21T00:00:00Z', ai_instructions = 'Be brief' WHERE id = 'm1'",
+        "UPDATE notes SET content_html = '<p><a href=\"https://example.com\">link</a></p>' WHERE id = 'n1'",
+        "INSERT INTO attachments (id, owner_type, owner_id, kind, relative_path, mime_type, created_at) VALUES ('img1', 'note', 'n1', 'image', 'attachments/a.png', 'image/png', 'c')",
+        "INSERT INTO note_canvases (note_id, scene_json, updated_at) VALUES ('n1', '{\"elements\":[{\"type\":\"text\",\"text\":\"Roadmap\"},{\"type\":\"text\",\"text\":\"Gone\",\"isDeleted\":true},{\"type\":\"rectangle\"}]}', 'c')",
+        "INSERT INTO taggings (id, tag_id, taggable_type, taggable_id, created_at) VALUES ('g2', 'tg1', 'task', 't1', 'c')",
+        "INSERT INTO taggings (id, tag_id, taggable_type, taggable_id, created_at) VALUES ('g3', 'tg1', 'note', 'n1', 'c')",
+        "INSERT INTO note_people (note_id, person_id) VALUES ('n1', 'pe1')",
+        "UPDATE tasks SET jira_url = 'https://example.com/ABC-1', jira_checked_at = 'now', reminder_id = 'r' WHERE id = 't1'",
+        "UPDATE people SET department = 'Research', location = 'London', time_zone = 'Europe/London' WHERE id = 'pe1'",
+    ]).await;
+    let pool = open_read_only(&path).await.unwrap();
+
+    let m = call(&pool, "get_meeting", json!({ "id": "m1" })).await;
+    assert_eq!(m["summary"], "Agreed on pelican");
+    assert_eq!(m["summary_updated_at"], "2026-11-21T00:00:00Z");
+    assert_eq!(m["instructions_for_ai"], "Be brief");
+    assert_eq!(m["attendees"][0]["department"], "Research");
+    assert_eq!(m["attendees"][0]["location"], "London");
+    assert_eq!(m["attendees"][0]["time_zone"], "Europe/London");
+    let task = &m["tasks"][0];
+    assert_eq!(task["tags"], json!(["finance"]));
+    assert_eq!(task["jira_url"], "https://example.com/ABC-1");
+    assert_eq!(task["jira_checked_at"], "now");
+    assert_eq!(task["in_reminders"], true);
+
+    let note = call(&pool, "get_note", json!({ "id": "n1" })).await;
+    for n in [&m["notes"][0], &note] {
+        assert!(n["html"].as_str().unwrap().contains("https://example.com"));
+        assert_eq!(n["image_ids"], json!(["img1"]));
+        assert_eq!(n["drawing_text"], "Roadmap");
+        assert_eq!(n["people"][0]["name"], "Ada Lovelace");
+        assert_eq!(n["tags"], json!(["finance"]));
+        assert!(n["created_at"].is_string());
+        assert!(n.as_object().unwrap().contains_key("archived_at"));
+    }
+
+    let list = handle_line(
+        &pool,
+        nowhere(),
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+    )
+    .await
+    .unwrap();
+    for tool in list["result"]["tools"].as_array().unwrap() {
+        if tool["name"] == "get_meeting" || tool["name"] == "get_note" {
+            assert_eq!(tool["_meta"]["anthropic/maxResultSizeChars"], 500_000);
+        }
+    }
+}
+
+#[tokio::test]
+async fn long_transcripts_come_in_parts() {
+    let (_dir, path) = fixture().await;
+    let pool = open_read_only(&path).await.unwrap();
+    let whole = call(&pool, "get_meeting", json!({ "id": "m1" })).await;
+    assert!(whole["transcript_next_offset"].is_null());
+    let text = whole["transcript"].as_str().unwrap();
+    assert_eq!(whole["transcript_total_chars"], text.chars().count());
+
+    let (mut joined, mut offset) = (String::new(), json!(0));
+    while !offset.is_null() {
+        let part = call(
+            &pool,
+            "get_meeting",
+            json!({ "id": "m1", "max_transcript_chars": 5, "transcript_offset": offset }),
+        )
+        .await;
+        joined.push_str(part["transcript"].as_str().unwrap());
+        offset = part["transcript_next_offset"].clone();
+    }
+    assert_eq!(joined, text);
+
+    let past = call(
+        &pool,
+        "get_meeting",
+        json!({ "id": "m1", "transcript_offset": 9999 }),
+    )
+    .await;
+    assert_eq!(past["transcript"], "");
+    assert!(past["transcript_next_offset"].is_null());
+}
+
+#[tokio::test]
+async fn get_image_returns_a_picture() {
+    let (dir, path) = fixture().await;
+    std::fs::create_dir(dir.path().join("attachments")).unwrap();
+    std::fs::write(dir.path().join("attachments/a.png"), b"png").unwrap();
+    std::fs::write(dir.path().join("attachments/big.png"), vec![0u8; 3_750_001]).unwrap();
+    std::fs::write(dir.path().join("escape.png"), b"no").unwrap();
+    seed(&path, &[
+        "INSERT INTO attachments (id, owner_type, owner_id, kind, relative_path, mime_type, created_at) VALUES ('img1', 'note', 'n1', 'image', 'attachments/a.png', 'image/png', 'c')",
+        "INSERT INTO attachments (id, owner_type, owner_id, kind, relative_path, mime_type, created_at) VALUES ('big', 'note', 'n1', 'image', 'attachments/big.png', 'image/png', 'c')",
+        "INSERT INTO attachments (id, owner_type, owner_id, kind, relative_path, mime_type, created_at) VALUES ('out', 'note', 'n1', 'image', 'attachments/../escape.png', 'image/png', 'c')",
+        "INSERT INTO attachments (id, owner_type, owner_id, kind, relative_path, mime_type, created_at) VALUES ('lost', 'note', 'n1', 'image', 'attachments/lost.png', 'image/png', 'c')",
+    ]).await;
+    let pool = open_read_only(&path).await.unwrap();
+
+    let ok = raw(&pool, dir.path(), "get_image", json!({ "id": "img1" })).await;
+    assert_eq!(
+        ok["content"][0],
+        json!({ "type": "image", "data": "cG5n", "mimeType": "image/png" })
+    );
+    for id in ["nope", "r1", "out", "lost", "big"] {
+        let bad = raw(&pool, dir.path(), "get_image", json!({ "id": id })).await;
+        assert_eq!(bad["isError"], true, "{id} {bad}");
+    }
+}
+
+#[tokio::test]
+async fn search_finds_summaries_and_descriptions() {
+    let (_dir, path) = fixture().await;
+    seed(
+        &path,
+        &["UPDATE meetings SET summary = 'Agreed on pelican' WHERE id = 'm1'"],
+    )
+    .await;
+    let pool = open_read_only(&path).await.unwrap();
+    for word in ["pelican", "Q3"] {
+        let found = call(&pool, "search", json!({ "query": word })).await;
+        assert_eq!(found["meeting_summaries"][0]["id"], "m1", "{word}");
+    }
 }

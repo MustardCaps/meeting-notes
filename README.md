@@ -172,14 +172,18 @@ sign in to Microsoft or Google itself.
   the same place twice. If Reminders is blocked, allow it in System Settings > Privacy & Security >
   Reminders.
 - **Claude / Copilot / Codex connector (read-only):** lets Claude Desktop, Claude Code, Copilot
-  CLI, or Codex CLI look up your meetings (with notes, tasks, attendees, transcripts), notes,
-  projects, tasks, people, and tags when you ask them. Off until you add it: Settings > Claude /
+  CLI, or Codex CLI look up your meetings (with summaries, AI instructions, notes, tasks,
+  attendees, transcripts), notes (with their HTML, pasted images, and the words typed in drawings),
+  projects, tasks (with Jira links), people (including location and time zone), and tags when you
+  ask them. Audio, and the shapes and pictures inside drawings, are not handed over. Long
+  transcripts come in parts; images over 3.75 MB are not sent. Off until you add it: Settings > Claude /
   Copilot / Codex connector has copy icons for the Claude Desktop config and the `claude mcp add`,
   `copilot mcp add`, and `codex mcp add` commands, plus the commands to remove it. The app never
   edits those apps' settings. It is a local
   MCP server: the AI app starts this app's own program as `meeting-notes mcp`, which opens the
   database read-only (SQLite `query_only`, no migrations) and offers lookup tools only (`search`,
   `list_projects`, `get_project`, `list_meetings`, `get_meeting`, `list_notes`, `get_note`,
+  `get_image`,
   `list_tasks`, `list_people`, `get_person`, `list_tags`, `get_tag`). Nothing can be changed
   through it, but what the AI reads goes to that AI service. The app does not need to be open.
   Test by hand: `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' |

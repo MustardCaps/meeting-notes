@@ -132,7 +132,7 @@ pub async fn set_project(
 pub async fn set_summary(pool: &SqlitePool, id: &str, summary: &str) -> Result<Meeting, AppError> {
     set_text(
         pool,
-        "UPDATE meetings SET summary = ? WHERE id = ?",
+        "UPDATE meetings SET summary = ?, summary_updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?",
         id,
         summary,
     )
@@ -401,6 +401,22 @@ mod filing_tests {
 mod summary_tests {
     use super::*;
     use crate::db::test_pool;
+
+    #[tokio::test]
+    async fn saving_a_summary_records_the_time() {
+        let (_dir, pool) = crate::db::test_pool().await;
+        sqlx::query("INSERT INTO meetings (id, title, created_at, updated_at) VALUES ('m1', 'Sync', 'c', 'u')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let read = "SELECT summary_updated_at FROM meetings WHERE id = 'm1'";
+        let before: Option<String> = sqlx::query_scalar(read).fetch_one(&pool).await.unwrap();
+        assert!(before.is_none());
+        let saved = set_summary(&pool, "m1", "Decided.").await.unwrap();
+        let after: Option<String> = sqlx::query_scalar(read).fetch_one(&pool).await.unwrap();
+        assert!(after.is_some());
+        assert_eq!(saved.updated_at, "u");
+    }
 
     #[tokio::test]
     async fn summary_and_instructions_are_saved() {

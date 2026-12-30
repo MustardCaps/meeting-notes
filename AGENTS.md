@@ -11,7 +11,7 @@ See `README.md` for features (don't duplicate it here).
 
 - `src/`: React UI (`components/`, `lib/`, `services/api.ts`, `types/`)
 - `src-tauri/src/`: Rust backend (`commands/`, `storage/`, `claude.rs`, `copilot.rs`, `codex.rs`, `ai.rs`, `sources.rs`, `calendar.rs`, `email.rs`, `jira.rs`, `reminders.rs`, `mcp/` read-only connector)
-- `src-tauri/migrations/`: SQL migrations `0001`–`0022`
+- `src-tauri/migrations/`: SQL migrations `0001`–`0023`
 - `src-tauri/helpers/`: Swift helpers: ScreenCaptureKit (system audio), EventKit (Reminders)
 - `scripts/`: `build-local.sh`, `setup.sh`; `docs/sources.md`: optional sources plan
 
@@ -55,6 +55,7 @@ See `README.md` for features (don't duplicate it here).
 | Delete recording audio: trash icon per recording, frees disk space (0017) | Built, untested |
 | Read-only Claude / Copilot / Codex connector: `meeting-notes mcp` (stdio MCP server, DB opened read-only), Settings section with copy icons; never auto-registered | Built, untested by the owner |
 | Codex CLI as third AI provider (`codex exec --ephemeral --ignore-user-config`, tools off, read-only sandbox, Codex default model); switch prompt has one button per other provider; `find_binary` also searches nvm Node folders | Built; live test passed 2026-11-25, untested in app |
+| Connector hands over more (plan `2026-12-29-connector-full-meeting.md`): meeting summary, its time (0023; empty for older summaries) and AI instructions; note HTML, image ids, drawing text; task tags and Jira/Reminders fields; attendee details; transcript in parts of 300,000 characters; `get_image`; search of summaries and descriptions. Open the app once after installing, before using the connector | Built; unit-tested, untested with an AI app |
 | `scripts/setup.sh` | Built, never run |
 | GitHub Actions CI (`.github/workflows/ci.yml`), MIT license, font licenses | Built, never run on GitHub |
 

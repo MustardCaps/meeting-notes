@@ -95,13 +95,15 @@ pub fn run_from_args(args: &[String]) -> i32 {
 /// Reads one JSON-RPC message per line from stdin and writes each reply as one line to stdout.
 fn serve(runtime: &tokio::runtime::Runtime, db: &Path) -> Result<(), String> {
     let pool = runtime.block_on(open_read_only(db))?;
+    // Note images sit beside the database, in the app's data folder.
+    let data_dir = db.parent().unwrap_or(Path::new("."));
     let mut stdout = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
         let line = line.map_err(|e| e.to_string())?;
         if line.trim().is_empty() {
             continue;
         }
-        if let Some(reply) = runtime.block_on(handle_line(&pool, &line)) {
+        if let Some(reply) = runtime.block_on(handle_line(&pool, data_dir, &line)) {
             writeln!(stdout, "{reply}").map_err(|e| e.to_string())?;
             stdout.flush().map_err(|e| e.to_string())?;
         }
@@ -110,7 +112,7 @@ fn serve(runtime: &tokio::runtime::Runtime, db: &Path) -> Result<(), String> {
 }
 
 /// Handles one incoming line. Returns None for notifications, which get no reply.
-pub async fn handle_line(pool: &SqlitePool, line: &str) -> Option<Value> {
+pub async fn handle_line(pool: &SqlitePool, data_dir: &Path, line: &str) -> Option<Value> {
     let message: Value = match serde_json::from_str(line) {
         Ok(v) => v,
         Err(e) => {
@@ -128,7 +130,7 @@ pub async fn handle_line(pool: &SqlitePool, line: &str) -> Option<Value> {
         "initialize" => Ok(initialize(&params)),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({ "tools": tools::definitions() })),
-        "tools/call" => Ok(call_tool(pool, &params).await),
+        "tools/call" => Ok(call_tool(pool, data_dir, &params).await),
         "resources/list" => Ok(json!({ "resources": [] })),
         "prompts/list" => Ok(json!({ "prompts": [] })),
         _ => Err(format!("method not found: {method}")),
@@ -162,10 +164,18 @@ fn initialize(params: &Value) -> Value {
 }
 
 /// Tool failures are reported inside the result (`isError`), so the AI can read and correct them.
-async fn call_tool(pool: &SqlitePool, params: &Value) -> Value {
+async fn call_tool(pool: &SqlitePool, data_dir: &Path, params: &Value) -> Value {
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
     let empty = json!({});
     let args = params.get("arguments").unwrap_or(&empty);
+    if name == "get_image" {
+        return match tools::image(pool, data_dir, args).await {
+            Ok((mime, data)) => json!({
+                "content": [{ "type": "image", "data": data, "mimeType": mime }],
+            }),
+            Err(message) => tool_error(message),
+        };
+    }
     match tools::call(pool, name, args).await {
         Ok(value) => json!({
             "content": [{
@@ -173,11 +183,12 @@ async fn call_tool(pool: &SqlitePool, params: &Value) -> Value {
                 "text": serde_json::to_string_pretty(&value).unwrap_or_default(),
             }],
         }),
-        Err(message) => json!({
-            "content": [{ "type": "text", "text": message }],
-            "isError": true,
-        }),
+        Err(message) => tool_error(message),
     }
+}
+
+fn tool_error(message: String) -> Value {
+    json!({ "content": [{ "type": "text", "text": message }], "isError": true })
 }
 
 #[cfg(test)]

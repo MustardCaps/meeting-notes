@@ -1,16 +1,25 @@
 //! The connector's tools. Every query here is a SELECT; the pool is opened read-only.
 
 use crate::storage::search::to_match_query;
+use base64::Engine;
 use serde_json::{Map, Value, json};
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Column, Row, SqlitePool, TypeInfo, ValueRef};
+use std::path::{Component, Path};
+
+/// Most transcript characters in one `get_meeting` reply.
+const TRANSCRIPT_PART: i64 = 300_000;
+/// Largest reply the AI app is asked to read directly (Claude Code's ceiling).
+const MAX_RESULT_CHARS: i64 = 500_000;
+/// Largest picture sent. About 5 MB once encoded, which AI apps commonly cap at.
+const MAX_IMAGE_BYTES: u64 = 3_750_000;
 
 /// The tool list sent to the AI app. All tools are read-only lookups.
 pub fn definitions() -> Value {
     let tools = [
         (
             "search",
-            "Full-text search across meetings (title, location, transcript) and notes, plus name matches in tasks, people, projects, and tags. Returns ids to pass to the get_* tools.",
+            "Full-text search across meetings (title, location, transcript) and notes, plus text matches in meeting summaries and descriptions and in tasks, people, projects, and tags. Returns ids to pass to the get_* tools.",
             json!({
                 "query": { "type": "string", "description": "Words to search for." },
                 "limit": { "type": "integer", "description": "Most results per kind (default 20, max 100)." }
@@ -43,11 +52,12 @@ pub fn definitions() -> Value {
         ),
         (
             "get_meeting",
-            "One meeting with its description, project, attendees, tags, notes (as text), tasks, and transcript.",
+            "One meeting with its description, summary, the user's instructions for AI, project, attendees, tags, notes (text and HTML), tasks, and transcript. A long transcript comes in parts: while transcript_next_offset is not null, call again with it as transcript_offset.",
             json!({
                 "id": { "type": "string" },
                 "include_transcript": { "type": "boolean", "description": "Default true." },
-                "max_transcript_chars": { "type": "integer", "description": "Cut the transcript after this many characters (default 60000)." }
+                "max_transcript_chars": { "type": "integer", "description": "Most transcript characters in this reply (default and max 300000)." },
+                "transcript_offset": { "type": "integer", "description": "Start the transcript at this character (default 0)." }
             }),
             vec!["id"],
         ),
@@ -64,7 +74,13 @@ pub fn definitions() -> Value {
         ),
         (
             "get_note",
-            "One note's full text with its meeting, project, people mentioned, and tags.",
+            "One note's full text and HTML with its meeting, project, people mentioned, tags, image ids (see get_image), and the words typed in its drawing.",
+            json!({ "id": { "type": "string" } }),
+            vec!["id"],
+        ),
+        (
+            "get_image",
+            "One picture pasted into a note. Ids come from image_ids on get_note and get_meeting.",
             json!({ "id": { "type": "string" } }),
             vec!["id"],
         ),
@@ -108,12 +124,16 @@ pub fn definitions() -> Value {
         tools
             .into_iter()
             .map(|(name, description, properties, required)| {
-                json!({
+                let mut tool = json!({
                     "name": name,
                     "description": description,
                     "inputSchema": { "type": "object", "properties": properties, "required": required },
                     "annotations": { "readOnlyHint": true, "openWorldHint": false },
-                })
+                });
+                if matches!(name, "get_meeting" | "get_note") {
+                    tool["_meta"] = json!({ "anthropic/maxResultSizeChars": MAX_RESULT_CHARS });
+                }
+                tool
             })
             .collect(),
     )
@@ -135,6 +155,40 @@ pub async fn call(pool: &SqlitePool, name: &str, args: &Value) -> Result<Value, 
         "get_tag" => get_tag(pool, args).await,
         _ => Err(format!("unknown tool: {name}")),
     }
+}
+
+/// One note picture as (mime type, base64). Only files under `attachments/` are read.
+pub async fn image(
+    pool: &SqlitePool,
+    data_dir: &Path,
+    args: &Value,
+) -> Result<(String, String), String> {
+    let id = Some(req_str(args, "id")?);
+    let row = one(
+        pool,
+        "SELECT relative_path, mime_type FROM attachments WHERE id = ? AND kind = 'image'",
+        vec![s(&id)],
+        "image",
+    )
+    .await?;
+    let relative = Path::new(row["relative_path"].as_str().unwrap_or_default());
+    let inside = relative.starts_with("attachments")
+        && relative
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)));
+    if !inside {
+        return Err("that image is not in the attachments folder".into());
+    }
+    let path = data_dir.join(relative);
+    let unreadable = |e: std::io::Error| format!("could not read the image file: {e}");
+    if std::fs::metadata(&path).map_err(unreadable)?.len() > MAX_IMAGE_BYTES {
+        return Err("that image is too large to send (over 3.75 MB)".into());
+    }
+    let bytes = std::fs::read(&path).map_err(unreadable)?;
+    Ok((
+        row["mime_type"].as_str().unwrap_or("image/png").to_string(),
+        base64::engine::general_purpose::STANDARD.encode(bytes),
+    ))
 }
 
 // ---- arguments ----
@@ -267,7 +321,16 @@ async fn search(pool: &SqlitePool, args: &Value) -> Result<Value, String> {
         vec![s(&like), P::I(limit)],
     )
     .await?;
+    let summaries = rows(
+        pool,
+        "SELECT id, title, substr(summary, 1, 200) AS summary, \
+                substr(description, 1, 200) AS description FROM meetings \
+         WHERE summary LIKE ?1 OR description LIKE ?1 ORDER BY created_at DESC LIMIT ?2",
+        vec![s(&like), P::I(limit)],
+    )
+    .await?;
     Ok(json!({
+        "meeting_summaries": summaries,
         "meetings_and_notes": text_hits,
         "tasks": tasks,
         "people": people,
@@ -351,7 +414,8 @@ async fn get_meeting(pool: &SqlitePool, args: &Value) -> Result<Value, String> {
     let mut meeting = one(
         pool,
         "SELECT m.id, m.title, m.description, m.location, m.scheduled_start, m.started_at, \
-                m.ended_at, m.archived_at, m.project_id, p.name AS project, m.created_at, m.updated_at \
+                m.ended_at, m.archived_at, m.project_id, p.name AS project, m.created_at, m.updated_at, \
+                m.summary, m.summary_updated_at, m.ai_instructions AS instructions_for_ai \
          FROM meetings m LEFT JOIN projects p ON p.id = m.project_id WHERE m.id = ?",
         vec![s(&id)],
         "meeting",
@@ -359,38 +423,63 @@ async fn get_meeting(pool: &SqlitePool, args: &Value) -> Result<Value, String> {
     .await?;
     let attendees = rows(
         pool,
-        "SELECT pe.id, pe.name, pe.email, pe.title FROM meeting_attendees a \
+        "SELECT pe.id, pe.name, pe.email, pe.title, pe.department, pe.location, pe.time_zone \
+         FROM meeting_attendees a \
          JOIN people pe ON pe.id = a.person_id WHERE a.meeting_id = ? ORDER BY pe.name COLLATE NOCASE",
         vec![s(&id)],
     )
     .await?;
     let tags = tag_names(pool, "meeting", &id).await?;
-    let notes = rows(
+    let mut notes = rows(
         pool,
-        "SELECT id, title, content_text AS text, updated_at FROM notes \
-         WHERE meeting_id = ? ORDER BY created_at",
+        "SELECT id, title, content_text AS text, content_html AS html, created_at, updated_at, \
+                archived_at FROM notes WHERE meeting_id = ? ORDER BY created_at",
         vec![s(&id)],
     )
     .await?;
-    let tasks = rows(
+    for note in &mut notes {
+        add_note_details(pool, note).await?;
+    }
+    let mut tasks = rows(
         pool,
         "SELECT id, title, description, status, importance, urgency, due_at, completed_at, \
-                jira_key, jira_status FROM tasks WHERE meeting_id = ? ORDER BY created_at",
+                jira_key, jira_status, jira_url, jira_checked_at, \
+                reminder_id IS NOT NULL AS in_reminders \
+         FROM tasks WHERE meeting_id = ? ORDER BY created_at",
         vec![s(&id)],
     )
     .await?;
+    for task in &mut tasks {
+        let task_id = task["id"].as_str().map(str::to_string);
+        task["tags"] = tag_names(pool, "task", &task_id).await?;
+        task["in_reminders"] = (task["in_reminders"] == json!(1)).into();
+    }
     let obj = meeting.as_object_mut().expect("row is an object");
     obj.insert("attendees".into(), attendees.into());
     obj.insert("tags".into(), tags);
     obj.insert("notes".into(), notes.into());
     obj.insert("tasks".into(), tasks.into());
     if flag(args, "include_transcript", true) {
-        let max = int(args, "max_transcript_chars", 60_000, 1_000_000) as usize;
+        let max = int(
+            args,
+            "max_transcript_chars",
+            TRANSCRIPT_PART,
+            TRANSCRIPT_PART,
+        ) as usize;
+        let offset = args
+            .get("transcript_offset")
+            .and_then(Value::as_u64)
+            .unwrap_or(0) as usize;
+        let whole = transcript(pool, id.as_deref().unwrap_or_default()).await?;
+        // Counted in characters, so a part never splits one.
+        let total = whole.chars().count();
+        let part: String = whole.chars().skip(offset).take(max).collect();
+        let end = offset.saturating_add(max);
+        obj.insert("transcript".into(), part.into());
+        obj.insert("transcript_total_chars".into(), total.into());
         obj.insert(
-            "transcript".into(),
-            transcript(pool, id.as_deref().unwrap_or_default(), max)
-                .await?
-                .into(),
+            "transcript_next_offset".into(),
+            (end < total).then_some(end).into(),
         );
     }
     Ok(meeting)
@@ -401,7 +490,7 @@ type SegmentRow = (String, Option<String>, i64, Option<String>, String);
 
 /// The meeting's transcript as plain text: each recording or pasted transcript under its own
 /// heading, one line per segment with its time and speaker when known.
-async fn transcript(pool: &SqlitePool, meeting_id: &str, max: usize) -> Result<String, String> {
+async fn transcript(pool: &SqlitePool, meeting_id: &str) -> Result<String, String> {
     let segments: Vec<SegmentRow> = sqlx::query_as(
         "SELECT COALESCE(rt.title, p.title, 'Recording ' || a.created_at, 'Transcript') AS source, \
                 s.paste_id, s.start_ms, s.speaker, s.text \
@@ -442,20 +531,58 @@ async fn transcript(pool: &SqlitePool, meeting_id: &str, max: usize) -> Result<S
         out.push_str(text.trim());
         out.push('\n');
     }
-    Ok(truncate(out, max))
+    Ok(out)
 }
 
-fn truncate(text: String, max: usize) -> String {
-    let total = text.chars().count();
-    if total <= max {
-        return text;
-    }
-    let mut cut: String = text.chars().take(max).collect();
-    cut.push_str(&format!(
-        "\n… (cut: {} more characters; raise max_transcript_chars to see them)",
-        total - max
-    ));
-    cut
+/// Adds what both note readers return beyond the note's own row.
+async fn add_note_details(pool: &SqlitePool, note: &mut Value) -> Result<(), String> {
+    let id = note["id"].as_str().map(str::to_string);
+    let people = rows(
+        pool,
+        "SELECT pe.id, pe.name FROM note_people np JOIN people pe ON pe.id = np.person_id \
+         WHERE np.note_id = ? ORDER BY pe.name COLLATE NOCASE",
+        vec![s(&id)],
+    )
+    .await?;
+    let images: Vec<Value> = rows(
+        pool,
+        "SELECT id FROM attachments WHERE owner_type = 'note' AND owner_id = ? AND kind = 'image' \
+         ORDER BY created_at, id",
+        vec![s(&id)],
+    )
+    .await?
+    .into_iter()
+    .map(|r| r["id"].clone())
+    .collect();
+    let scene = rows(
+        pool,
+        "SELECT scene_json FROM note_canvases WHERE note_id = ?",
+        vec![s(&id)],
+    )
+    .await?;
+    let typed = scene
+        .first()
+        .and_then(|r| r["scene_json"].as_str())
+        .map(drawing_text)
+        .unwrap_or_default();
+    note["people"] = people.into();
+    note["tags"] = tag_names(pool, "note", &id).await?;
+    note["image_ids"] = images.into();
+    note["drawing_text"] = typed.into();
+    Ok(())
+}
+
+/// The words typed in a drawing, one text box per line. Empty when the scene cannot be read.
+fn drawing_text(scene_json: &str) -> String {
+    let scene: Value = serde_json::from_str(scene_json).unwrap_or_default();
+    scene["elements"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|e| e["type"] == "text" && e["isDeleted"] != json!(true))
+        .filter_map(|e| e["text"].as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 async fn tag_names(pool: &SqlitePool, kind: &str, id: &Option<String>) -> Result<Value, String> {
@@ -497,7 +624,8 @@ async fn get_note(pool: &SqlitePool, args: &Value) -> Result<Value, String> {
     let id = Some(req_str(args, "id")?);
     let mut note = one(
         pool,
-        "SELECT n.id, n.title, n.content_text AS text, n.meeting_id, m.title AS meeting, \
+        "SELECT n.id, n.title, n.content_text AS text, n.content_html AS html, n.meeting_id, \
+                m.title AS meeting, \
                 n.project_id, p.name AS project, n.archived_at, n.created_at, n.updated_at \
          FROM notes n LEFT JOIN meetings m ON m.id = n.meeting_id \
          LEFT JOIN projects p ON p.id = n.project_id WHERE n.id = ?",
@@ -505,17 +633,7 @@ async fn get_note(pool: &SqlitePool, args: &Value) -> Result<Value, String> {
         "note",
     )
     .await?;
-    let people = rows(
-        pool,
-        "SELECT pe.id, pe.name FROM note_people np JOIN people pe ON pe.id = np.person_id \
-         WHERE np.note_id = ? ORDER BY pe.name COLLATE NOCASE",
-        vec![s(&id)],
-    )
-    .await?;
-    let tags = tag_names(pool, "note", &id).await?;
-    let obj = note.as_object_mut().expect("row is an object");
-    obj.insert("people".into(), people.into());
-    obj.insert("tags".into(), tags);
+    add_note_details(pool, &mut note).await?;
     Ok(note)
 }
 
